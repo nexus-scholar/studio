@@ -1,6 +1,6 @@
 # 1. Build your first scene
 
-[All guides](README.md) · **Studio 0.2** · [Next: The player](player.md)
+[All guides](README.md) · **Studio 0.3** · [Next: The player](player.md)
 
 In this tutorial you'll animate a triangle with a fixed base of four units. After eight seconds its height will have grown from one to three units. You'll also be able to seek to any frame and check the area yourself.
 

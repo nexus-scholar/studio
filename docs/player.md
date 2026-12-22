@@ -1,6 +1,6 @@
 # 2. Understand the player
 
-[All guides](README.md) · [Previous: Your first scene](first-scene.md) · **Studio 0.2**
+[All guides](README.md) · [Previous: Your first scene](first-scene.md) · **Studio 0.3**
 
 When you press the right arrow, should the animation jump forward five seconds, or should the selected point move a little to the right? Both are useful. The answer depends on **who owns the input**.
 
@@ -33,7 +33,7 @@ flowchart TD
     A -->|No| I["interactive: the participant drives"]
     A -->|Yes| B{"Should playback stop for input?"}
     B -->|No| T["animation: the timeline drives"]
-    B -->|Yes| G["0.3 design: animation with guided checkpoints"]
+    B -->|Yes| G["animation with guided checkpoints"]
 ```
 
 ### Interactive mode
@@ -123,7 +123,7 @@ This is a picture of responsibilities, from the participant down to the data. On
  ┌─────────────────────────────────────────┐
  │ Transport: play, seek, reset, fullscreen│
  ├─────────────────────────────────────────┤
- │ Guided prompts and feedback   (0.3 plan)│
+ │ Guided prompts and feedback              │
  ├─────────────────────────────────────────┤
  │ Essential text and optional captions   │
  ├─────────────────────────────────────────┤
@@ -135,7 +135,7 @@ This is a picture of responsibilities, from the participant down to the data. On
  └─────────────────────────────────────────┘
 ```
 
-For example, the triangle's height drives both the picture and the area label. That label belongs to the scene. An optional transcription of a spoken explanation would belong to a caption layer. Studio 0.2 leaves captions to the project.
+For example, the triangle's height drives both the picture and the area label. That label belongs to the scene. An optional transcription of a spoken explanation would belong to a caption layer. Studio 0.3 leaves captions to the project.
 
 ## Player reference
 
@@ -147,7 +147,7 @@ const player = Studio.mount(root, scene, {
 });
 ```
 
-`root` is the stage element. Give it a size and a positioning context. Load the stylesheet and classic script before calling `mount`. Use explicit `mode` values for clarity.
+`root` is the stage element. Give it a size and a positioning context. Load the stylesheet and classic script before calling `mount`. For guided experiences, also load `guided.css`, `guided.js` and `guided-panel.js` before `player.js`. Use explicit `mode` values for clarity.
 
 | Scene member | When to supply it |
 | --- | --- |
@@ -155,14 +155,17 @@ const player = Studio.mount(root, scene, {
 | `draw(seconds, { reducedMotion })` | Required for animation. Render the requested frame. |
 | `reset()` | Optional in either mode. Restore scene-owned values and refresh interactive content. |
 | `resize(width, height)` | Optional in either mode. Recalculate layout or canvas resolution when the stage changes size. |
+| `beginInteraction(checkpoint, done)` | Optional with `guided`. Hand scene input to the participant until `done()` is called; return a cleanup function. |
 
 | Player member | Behavior |
 | --- | --- |
 | `play()` / `pause()` | Start or stop an animation. Play from the end restarts it. |
-| `seek(seconds)` | Clamp to the animation range and redraw. Call `pause()` first to hold a frame. |
+| `seek(seconds)` | Clamp to the animation range and redraw. Call `pause()` first to hold a frame. With `guided`, checkpoint rules can stop a forward seek earlier. |
 | `time` / `playing` | Read the current time and playback status. |
 | `reset()` | Pause, return to zero and invoke the scene reset hook. |
 | `destroy()` | Release player listeners, observers and controls. Dispose of listeners and resources created by your scene separately. |
+
+With `guided`, the player also exposes `pacing` and `setPacing(value)`, the `checkpoints` snapshot, `canContinue` and `active`, plus `continue()`, `retry()`, `replay()`, `submit(index)`, `reveal()` and `complete()`. The [guided experiences guide](checkpoints.md) walks through them.
 
 `motion: 'auto'` follows the device preference. `'smooth'` and `'reduced'` override it. The scene chooses how to simplify movement. Keep the same duration and important positions so that the explanation still makes sense.
 

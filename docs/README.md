@@ -8,13 +8,13 @@ This guide follows that one example from a blank folder to a guided experience. 
 
 | Guide | What you'll learn | Status |
 | --- | --- | --- |
-| [1. Your first scene](first-scene.md) | Create a project, animate an SVG and inspect a frame | Runs in 0.2 |
-| [2. The player](player.md) | Connect playback, controls, motion preferences and direct manipulation | Runs in 0.2 |
-| [3. Guided experiences](checkpoints.md) | Design pauses, responses and hands-on interactions | Approved 0.3 design |
-| [4. Inside the runtime](runtime.md) | Reason about progress, navigation and input ownership | Design and roadmap |
+| [1. Your first scene](first-scene.md) | Create a project, animate an SVG and inspect a frame | Runs in 0.3 |
+| [2. The player](player.md) | Connect playback, controls, motion preferences and direct manipulation | Runs in 0.3 |
+| [3. Guided experiences](checkpoints.md) | Design pauses, responses and hands-on interactions | Implemented in 0.3 |
+| [4. Inside the runtime](runtime.md) | Reason about progress, navigation and input ownership | Implemented in 0.3 |
 
 > [!NOTE]
-> The current player supports animation and direct interaction. Guided checkpoints are specified for 0.3. The [design reference](guided-experiences.md) records their exact behavior and acceptance criteria.
+> The 0.3 player supports animation, direct interaction and guided checkpoints. The [guided triangle demo](../examples/guided.html) shows all three checkpoint kinds. The [design reference](guided-experiences.md) records their exact behavior and acceptance criteria. Continuous playback for export, audio synchronization and caption tracks remain deferred.
 
 ## From idea to experience
 
@@ -42,7 +42,7 @@ Each `create` command copies a versioned set of files. The copy belongs to the n
 
 ```mermaid
 flowchart TD
-    Template["Studio 0.2 template"] --> A["Geometry workspace"]
+    Template["Studio 0.3 template"] --> A["Geometry workspace"]
     Template --> B["Museum workspace"]
     Template --> C["Product workspace"]
     A --> A1["Local player + triangle scene"]
@@ -66,7 +66,10 @@ geometry/
 ├── studio/
 │   ├── player/
 │   │   ├── player.js       Browser controls and playback
-│   │   └── player.css      Control layout and appearance
+│   │   ├── player.css      Control layout and appearance
+│   │   ├── guided.js       Checkpoint rules, pacing and progress
+│   │   ├── guided-panel.js Checkpoint prompt panel
+│   │   └── guided.css      Panel layout and appearance
 │   └── version.json        Template version and file list
 ├── assets/                 Your original or approved material
 └── content/                Your HTML, scripts and scenes
@@ -76,7 +79,7 @@ If you want to change the triangle's color, edit the scene. If you want every ne
 
 ## Choose a starting point
 
-- **I want to see it first.** Download the repository and open [the animation](../examples/animation.html) or [the interactive grid](../examples/interactive.html) in a browser. GitHub's file viewer shows their source. Keep the neighboring files together.
+- **I want to see it first.** Download the repository and open [the animation](../examples/animation.html), [the interactive grid](../examples/interactive.html) or [the guided triangle](../examples/guided.html) in a browser. GitHub's file viewer shows their source. Keep the neighboring files together.
 - **I have a project in mind.** Start with the [first scene tutorial](first-scene.md). You need Node.js 24 to generate a project and a browser to view it.
 - **I'm evaluating the architecture.** Read [the player contract](player.md), then [the runtime diagrams](runtime.md) and [design principles](../PHILOSOPHY.md).
 
