@@ -1,4 +1,4 @@
-/*
+﻿/*
  * The Studio guided checkpoint panel.
  *
  * Usage:
@@ -19,6 +19,8 @@
  */
 import { closestSafe, focusElement, setHidden } from './dom';
 import { formatLabel, mergeLabels } from './labels';
+import { createPanelFocus } from './panel-focus';
+import { createPanelView } from './panel-view';
 import type {
   CheckpointKind,
   CheckpointSnapshot,
@@ -55,6 +57,12 @@ function toIndex(value: unknown): number | null {
   return index >= 0 ? index : null;
 }
 
+function optionsKey(options: readonly string[]): string {
+  const parts: string[] = [];
+  for (const option of options) parts.push(String(option));
+  return parts.join('\u0000');
+}
+
 /**
  * Mount a panel for one player root and return its handle.
  *
@@ -82,101 +90,13 @@ function mount(
   }
 
   const strings = mergeLabels(labels);
-
   if (instances) {
     const previous = instances.get(root);
     if (previous && typeof previous.destroy === 'function') previous.destroy();
   }
 
-  const idPrefix = `studio-guided-${++uid}`;
-  const headingId = `${idPrefix}-heading`;
-  const promptId = `${idPrefix}-prompt`;
-  const groupName = `${idPrefix}-options`;
-
-  const panel = doc.createElement('section');
-  panel.className = 'guided-panel';
-  panel.setAttribute('data-guided-panel', 'true');
-  panel.setAttribute('data-open', 'false');
-  panel.setAttribute('aria-labelledby', headingId);
-  panel.setAttribute('aria-describedby', promptId);
-  setHidden(panel, true);
-
-  const header = doc.createElement('div');
-  header.className = 'guided-header';
-
-  const heading = doc.createElement('h2');
-  heading.className = 'guided-heading';
-  heading.id = headingId;
-  heading.setAttribute('tabindex', '-1');
-
-  const optionalBadge = doc.createElement('span');
-  optionalBadge.className = 'guided-optional';
-  optionalBadge.textContent = strings.optional;
-  setHidden(optionalBadge, true);
-
-  header.appendChild(heading);
-  header.appendChild(optionalBadge);
-
-  const prompt = doc.createElement('p');
-  prompt.className = 'guided-prompt';
-  prompt.id = promptId;
-
-  const optionsFieldset = doc.createElement('fieldset');
-  optionsFieldset.className = 'guided-options';
-  setHidden(optionsFieldset, true);
-
-  const legend = doc.createElement('legend');
-  legend.className = 'guided-legend guided-sr-only';
-  legend.textContent = strings.options;
-
-  const optionsList = doc.createElement('div');
-  optionsList.className = 'guided-option-list';
-
-  optionsFieldset.appendChild(legend);
-  optionsFieldset.appendChild(optionsList);
-
-  const feedback = doc.createElement('p');
-  feedback.className = 'guided-feedback';
-  setHidden(feedback, true);
-
-  const task = doc.createElement('p');
-  task.className = 'guided-task';
-  setHidden(task, true);
-
-  const actions = doc.createElement('div');
-  actions.className = 'guided-actions';
-
-  function createAction(action: string, label: string): HTMLButtonElement {
-    const button = doc.createElement('button');
-    button.type = 'button';
-    button.className = 'guided-action';
-    button.setAttribute('data-guided-action', action);
-    button.textContent = label;
-    return button;
-  }
-
-  const submitButton = createAction('submit', strings.submit);
-  const retryButton = createAction('retry', strings.retry);
-  const revealButton = createAction('reveal', strings.reveal);
-  const continueButton = createAction('continue', strings.continue);
-
-  actions.appendChild(submitButton);
-  actions.appendChild(retryButton);
-  actions.appendChild(revealButton);
-  actions.appendChild(continueButton);
-
-  const live = doc.createElement('p');
-  live.className = 'guided-live guided-sr-only';
-  live.setAttribute('aria-live', 'polite');
-  live.setAttribute('aria-atomic', 'true');
-
-  panel.appendChild(header);
-  panel.appendChild(prompt);
-  panel.appendChild(optionsFieldset);
-  panel.appendChild(feedback);
-  panel.appendChild(task);
-  panel.appendChild(actions);
-  panel.appendChild(live);
+  const view = createPanelView(doc, strings, `studio-guided-${++uid}`);
+  const focus = createPanelFocus(root, view.panel, doc);
 
   let destroyed = false;
   let isOpen = false;
@@ -184,75 +104,6 @@ function mount(
   let lastOptionsKey: string | null = null;
   let lastResponse: number | null = null;
   let lastFeedbackText = '';
-  let lastAnnouncement = '';
-  let addedRootTabIndex = false;
-
-  function optionsKey(options: readonly string[]): string {
-    const parts: string[] = [];
-    for (const option of options) parts.push(String(option));
-    return parts.join('\u0000');
-  }
-
-  function clearOptions(): void {
-    while (optionsList.firstChild) optionsList.removeChild(optionsList.firstChild);
-  }
-
-  function rebuildOptions(options: readonly string[], selected: number | null): void {
-    clearOptions();
-    for (let index = 0; index < options.length; index++) {
-      const optionLabel = doc.createElement('label');
-      optionLabel.className = 'guided-option';
-
-      const input = doc.createElement('input');
-      input.type = 'radio';
-      input.name = groupName;
-      input.value = String(index);
-      input.setAttribute('data-guided-option', String(index));
-      if (selected === index) input.checked = true;
-
-      const optionText = doc.createElement('span');
-      optionText.className = 'guided-option-text';
-      optionText.textContent = String(options[index]);
-
-      optionLabel.appendChild(input);
-      optionLabel.appendChild(optionText);
-      optionsList.appendChild(optionLabel);
-    }
-  }
-
-  function optionInputs(): ArrayLike<HTMLInputElement> {
-    try {
-      return optionsList.querySelectorAll<HTMLInputElement>('input[type="radio"]');
-    } catch {
-      return [];
-    }
-  }
-
-  function syncChecked(index: number | null): void {
-    const inputs = optionInputs();
-    for (let position = 0; position < inputs.length; position++) {
-      inputs[position].checked = index !== null && Number(inputs[position].value) === index;
-    }
-  }
-
-  function selectedOption(): number | null {
-    const inputs = optionInputs();
-    for (let position = 0; position < inputs.length; position++) {
-      if (inputs[position].checked) return Number(inputs[position].value);
-    }
-    return null;
-  }
-
-  function setOptionsDisabled(disabled: boolean): void {
-    const inputs = optionInputs();
-    for (let position = 0; position < inputs.length; position++) {
-      inputs[position].disabled = disabled;
-    }
-  }
-
-  function refreshSubmitState(): void {
-    submitButton.disabled = selectedOption() === null;
-  }
 
   function expectedAnswerText(checkpoint: CheckpointView): string {
     const options = Array.isArray(checkpoint.options) ? checkpoint.options : [];
@@ -263,58 +114,14 @@ function mount(
     return strings.revealed;
   }
 
-  function announce(message: string | null | undefined): void {
-    const value = message == null ? '' : String(message);
-    if (!value || value === lastAnnouncement) return;
-    lastAnnouncement = value;
-    live.textContent = value;
-  }
-
-  function isUsableFocus(element: Element | null): boolean {
-    if (!element || !panel.contains(element)) return false;
-    if (element.hasAttribute('disabled')) return false;
-    return !closestSafe(element, '[hidden]');
-  }
-
-  function focusStage(): void {
-    if (!root || typeof root.focus !== 'function') return;
-    focusElement(root);
-    if (doc.activeElement === root) return;
-    // Standalone stages may not be focusable yet; the player normally
-    // supplies a tabindex. Add one only when this panel had to.
-    if (
-      typeof root.setAttribute === 'function' &&
-      typeof root.hasAttribute === 'function' &&
-      !root.hasAttribute('tabindex')
-    ) {
-      try {
-        root.setAttribute('tabindex', '-1');
-        addedRootTabIndex = true;
-        focusElement(root);
-      } catch {
-        // The stage stays as it was.
-      }
-    }
-  }
-
   function closePanel(focusedInsideBefore: boolean): void {
     isOpen = false;
-    setHidden(panel, true);
-    panel.setAttribute('data-open', 'false');
-    panel.removeAttribute('data-active');
-    panel.removeAttribute('data-kind');
-    panel.removeAttribute('data-pacing');
-    panel.removeAttribute('data-attempts');
-
+    view.close();
     lastActive = null;
     lastOptionsKey = null;
     lastResponse = null;
     lastFeedbackText = '';
-    lastAnnouncement = '';
-    live.textContent = '';
-    clearOptions();
-
-    if (focusedInsideBefore) focusStage();
+    if (focusedInsideBefore) focus.focusStage();
   }
 
   function render(engine: GuidedEngine, focusHeading?: boolean): void {
@@ -336,7 +143,7 @@ function mount(
     } catch {
       previouslyFocused = null;
     }
-    const focusedInsideBefore = !!(previouslyFocused && panel.contains(previouslyFocused));
+    const focusedInsideBefore = !!(previouslyFocused && view.panel.contains(previouslyFocused));
 
     if (active === null) {
       if (isOpen) closePanel(focusedInsideBefore);
@@ -348,27 +155,24 @@ function mount(
     const changed = active !== lastActive;
 
     isOpen = true;
-    setHidden(panel, false);
-    panel.setAttribute('data-open', 'true');
-    panel.setAttribute('data-active', String(active));
-    panel.setAttribute('data-pacing', pacing);
-    panel.setAttribute(
-      'data-attempts',
-      String(typeof checkpoint.attempts === 'number' ? checkpoint.attempts : 0),
+    view.open(
+      active,
+      pacing,
+      typeof checkpoint.attempts === 'number' ? checkpoint.attempts : 0,
     );
 
-    heading.textContent = formatLabel(strings.checkpointOf, {
+    view.heading.textContent = formatLabel(strings.checkpointOf, {
       current: active + 1,
       total: checkpoints.length,
     });
-    prompt.textContent = checkpoint.prompt == null ? '' : String(checkpoint.prompt);
-    setHidden(optionalBadge, checkpoint.required !== false);
+    view.prompt.textContent = checkpoint.prompt == null ? '' : String(checkpoint.prompt);
+    setHidden(view.optionalBadge, checkpoint.required !== false);
 
     const kind: CheckpointKind =
       checkpoint.kind === 'response' || checkpoint.kind === 'interaction'
         ? checkpoint.kind
         : 'pause';
-    panel.setAttribute('data-kind', kind);
+    view.panel.setAttribute('data-kind', kind);
 
     const options = Array.isArray(checkpoint.options) ? checkpoint.options : [];
     const isResponse = kind === 'response' && options.length > 0;
@@ -378,20 +182,20 @@ function mount(
     // One engine-owned reveal signal; the panel never infers it from status.
     const revealed = checkpoint.revealed === true;
 
-    setHidden(optionsFieldset, !isResponse);
+    setHidden(view.optionsFieldset, !isResponse);
     if (isResponse) {
       const key = optionsKey(options);
       if (changed || key !== lastOptionsKey) {
-        rebuildOptions(options, response);
+        view.renderOptions(options, response);
         lastOptionsKey = key;
       } else if (response !== lastResponse) {
-        syncChecked(response);
+        view.syncChecked(response);
       }
-      setOptionsDisabled(correct === true || revealed);
-      refreshSubmitState();
+      view.setOptionsDisabled(correct === true || revealed);
+      view.refreshSubmitState();
     } else {
       lastOptionsKey = null;
-      clearOptions();
+      view.clearOptions();
     }
 
     let feedbackText = '';
@@ -411,43 +215,43 @@ function mount(
         feedbackText += `${feedbackText ? ' ' : ''}${String(checkpoint.explain)}`;
       }
     }
-    feedback.textContent = feedbackText;
-    if (tone) feedback.setAttribute('data-tone', tone);
-    else feedback.removeAttribute('data-tone');
-    setHidden(feedback, !feedbackText);
+    view.feedback.textContent = feedbackText;
+    if (tone) view.feedback.setAttribute('data-tone', tone);
+    else view.feedback.removeAttribute('data-tone');
+    setHidden(view.feedback, !feedbackText);
 
     if (kind === 'interaction') {
-      task.textContent = strings.task;
-      setHidden(task, false);
+      view.task.textContent = strings.task;
+      setHidden(view.task, false);
     } else {
-      task.textContent = '';
-      setHidden(task, true);
+      view.task.textContent = '';
+      setHidden(view.task, true);
     }
 
     const selfPaced = pacing === 'selfPaced';
-    setHidden(submitButton, !(isResponse && selfPaced && correct === null && !revealed));
-    submitButton.disabled = selectedOption() === null;
-    setHidden(retryButton, !(isResponse && selfPaced && correct === false && !revealed));
-    setHidden(revealButton, !(isResponse && !selfPaced && correct !== true && !revealed));
-    setHidden(continueButton, false);
-    continueButton.disabled = source.canContinue !== true;
+    setHidden(view.submitButton, !(isResponse && selfPaced && correct === null && !revealed));
+    view.submitButton.disabled = view.selectedOption() === null;
+    setHidden(view.retryButton, !(isResponse && selfPaced && correct === false && !revealed));
+    setHidden(view.revealButton, !(isResponse && !selfPaced && correct !== true && !revealed));
+    setHidden(view.continueButton, false);
+    view.continueButton.disabled = source.canContinue !== true;
 
     let announcement = '';
     if (changed) {
-      const headingText = heading.textContent ?? '';
-      const promptText = prompt.textContent ?? '';
+      const headingText = view.heading.textContent ?? '';
+      const promptText = view.prompt.textContent ?? '';
       announcement = promptText ? `${headingText}. ${promptText}` : headingText;
       lastFeedbackText = feedbackText;
     } else if (feedbackText !== lastFeedbackText) {
       lastFeedbackText = feedbackText;
       if (feedbackText) announcement = feedbackText;
     }
-    if (announcement) announce(announcement);
+    if (announcement) view.announce(announcement);
 
     if (focusHeading) {
-      focusElement(heading);
-    } else if (focusedInsideBefore && !isUsableFocus(previouslyFocused)) {
-      focusElement(heading);
+      focusElement(view.heading);
+    } else if (focusedInsideBefore && !focus.isUsable(previouslyFocused)) {
+      focusElement(view.heading);
     }
 
     lastActive = active;
@@ -456,7 +260,7 @@ function mount(
 
   function onOptionsChange(): void {
     if (destroyed) return;
-    refreshSubmitState();
+    view.refreshSubmitState();
   }
 
   function onActionsClick(event: MouseEvent): void {
@@ -464,19 +268,19 @@ function mount(
     const target = event.target;
     if (!(target instanceof Element)) return;
     const button = closestSafe(target, '[data-guided-action]');
-    if (!(button instanceof HTMLButtonElement) || !actions.contains(button) || button.disabled) {
+    if (!(button instanceof HTMLButtonElement) || !view.actions.contains(button) || button.disabled) {
       return;
     }
     const action = button.getAttribute('data-guided-action');
 
     if (action === 'submit') {
-      const index = selectedOption();
+      const index = view.selectedOption();
       if (index === null) return;
       dispatch('submit', index);
     } else if (action === 'retry') {
       dispatch('retry');
-      if (isOpen) focusElement(heading);
-      else focusStage();
+      if (isOpen) focusElement(view.heading);
+      else focus.focusStage();
     } else if (action === 'reveal') {
       // The engine owns the reveal; the panel renders the returned snapshot.
       dispatch('reveal');
@@ -517,30 +321,30 @@ function mount(
 
     let hadFocusInside = false;
     try {
-      hadFocusInside = !!(doc.activeElement && panel.contains(doc.activeElement));
+      hadFocusInside = !!(doc.activeElement && view.panel.contains(doc.activeElement));
     } catch {
       hadFocusInside = false;
     }
 
     try {
-      optionsList.removeEventListener('change', onOptionsChange);
+      view.optionsList.removeEventListener('change', onOptionsChange);
     } catch {
       // Already detached.
     }
     try {
-      actions.removeEventListener('click', onActionsClick);
+      view.actions.removeEventListener('click', onActionsClick);
     } catch {
       // Already detached.
     }
     try {
-      panel.removeEventListener('keydown', onPanelKeyDown);
+      view.panel.removeEventListener('keydown', onPanelKeyDown);
     } catch {
       // Already detached.
     }
 
-    if (panel.parentNode) {
+    if (view.panel.parentNode) {
       try {
-        panel.parentNode.removeChild(panel);
+        view.panel.parentNode.removeChild(view.panel);
       } catch {
         // Already detached.
       }
@@ -548,29 +352,23 @@ function mount(
 
     if (instances && instances.get(root) === api) instances.delete(root);
 
-    if (hadFocusInside) focusStage();
-    if (addedRootTabIndex && doc.activeElement !== root && typeof root.removeAttribute === 'function') {
-      try {
-        root.removeAttribute('tabindex');
-      } catch {
-        // The stage keeps its attribute.
-      }
-    }
+    if (hadFocusInside) focus.focusStage();
+    focus.release();
   }
 
   const api: GuidedPanel = { render, destroy };
 
   // Insert before the transport controls so the panel leads tab order.
   if (nav.parentNode && typeof nav.parentNode.insertBefore === 'function') {
-    nav.parentNode.insertBefore(panel, nav);
+    nav.parentNode.insertBefore(view.panel, nav);
   } else {
-    root.appendChild(panel);
+    root.appendChild(view.panel);
   }
   if (instances) instances.set(root, api);
 
-  optionsList.addEventListener('change', onOptionsChange);
-  actions.addEventListener('click', onActionsClick);
-  panel.addEventListener('keydown', onPanelKeyDown);
+  view.optionsList.addEventListener('change', onOptionsChange);
+  view.actions.addEventListener('click', onActionsClick);
+  view.panel.addEventListener('keydown', onPanelKeyDown);
 
   return api;
 }
