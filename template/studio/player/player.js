@@ -47,6 +47,9 @@
   };
 
   var instances = typeof WeakMap === 'function' ? new WeakMap() : null;
+  // A tabindex the player added and kept (as -1) to hold focus after destroy,
+  // so the next mount can restore the stage's original tab position.
+  var autoTabIndex = typeof WeakMap === 'function' ? new WeakMap() : null;
 
   function clamp(value, min, max) {
     if (value < min) return min;
@@ -165,7 +168,27 @@
 
     var rootHadTabIndex = false;
     try { rootHadTabIndex = typeof root.hasAttribute === 'function' && root.hasAttribute('tabindex'); } catch (err) {}
-    if (!rootHadTabIndex && typeof root.setAttribute === 'function') {
+    var tabIndexRestored = false;
+    if (autoTabIndex) {
+      var leftoverTabIndex = autoTabIndex.get(root);
+      autoTabIndex.delete(root);
+      if (leftoverTabIndex !== undefined) {
+        var currentTabIndex = null;
+        try { currentTabIndex = typeof root.getAttribute === 'function' ? root.getAttribute('tabindex') : null; } catch (err) {}
+        // Only reclaim the attribute if it is still the one destroy left behind.
+        if (currentTabIndex === leftoverTabIndex) {
+          rootHadTabIndex = false;
+          // Set 0 in place: removing the attribute would blur the kept focus.
+          try {
+            root.setAttribute('tabindex', '0');
+            tabIndexRestored = true;
+          } catch (err) {
+            try { root.removeAttribute('tabindex'); } catch (err2) {}
+          }
+        }
+      }
+    }
+    if (!rootHadTabIndex && !tabIndexRestored && typeof root.setAttribute === 'function') {
       try { root.setAttribute('tabindex', '0'); } catch (err) {}
     }
 
@@ -537,11 +560,13 @@
       if (!target || target === root) return false;
       var tag = target.tagName ? String(target.tagName).toUpperCase() : '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return true;
-      return !!closestSafe(target, 'button, a, [role="slider"], [role="button"]');
+      return !!closestSafe(target, 'button, a, [role="slider"], [role="button"], [role="textbox"], [tabindex]');
     }
 
     function onKeyDown(event) {
       if (destroyed || !event) return;
+      // The scene handled this key already (or an IME is composing): keep out.
+      if (event.defaultPrevented || event.isComposing) return;
       var target = event.target;
       var insideControls = !!(target && nav.contains(target));
 
@@ -608,7 +633,12 @@
     function destroy() {
       if (destroyed) return;
       var hadFocusInside = false;
-      try { hadFocusInside = !!(doc.activeElement && nav.contains(doc.activeElement)); } catch (err) {}
+      var hadRootFocus = false;
+      try {
+        hadFocusInside = !!(doc.activeElement && nav.contains(doc.activeElement));
+        hadRootFocus = doc.activeElement === root;
+      } catch (err) {}
+      var keepFocus = hadFocusInside || hadRootFocus;
 
       destroyed = true;
       playing = false;
@@ -662,9 +692,14 @@
       if (!rootHadTabIndex && typeof root.removeAttribute === 'function') {
         try {
           // Keep a focused root focusable (but out of the tab order); removing
-          // tabindex outright would blur it back to <body>.
-          if (hadFocusInside && typeof root.setAttribute === 'function') root.setAttribute('tabindex', '-1');
-          else root.removeAttribute('tabindex');
+          // tabindex outright would blur it back to <body>. The marker lets the
+          // next mount restore the stage's original tab position.
+          if (keepFocus && typeof root.setAttribute === 'function') {
+            root.setAttribute('tabindex', '-1');
+            if (autoTabIndex) autoTabIndex.set(root, '-1');
+          } else {
+            root.removeAttribute('tabindex');
+          }
         } catch (err) {}
       }
     }

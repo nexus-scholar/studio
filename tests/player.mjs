@@ -131,12 +131,116 @@ async function check(mode, width, height, touch) {
   }
 }
 
+async function checkKeyboardFocusRegressions() {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 720 }, offline: true, reducedMotion: 'reduce'
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const tabTo = async selector => {
+    for (let i = 0; i < 8; i++) {
+      if (await page.evaluate(sel => document.activeElement?.matches(sel), selector)) return;
+      await page.keyboard.press('Tab');
+    }
+    assert.fail(`Tab did not reach ${selector}`);
+  };
+  const time = () => page.evaluate(() => player.time);
+  try {
+    await page.goto(new URL('../examples/animation.html', import.meta.url).href);
+    await page.locator('#stage').focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await time(), 5);
+
+    // A scene handler that already consumed the key keeps it (defaultPrevented).
+    await page.evaluate(() => {
+      window.sceneKeys = 0;
+      window.sceneHandler = event => {
+        if (event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        window.sceneKeys++;
+      };
+      document.querySelector('#stage').addEventListener('keydown', window.sceneHandler, true);
+    });
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await time(), 5);
+    assert.equal(await page.evaluate(() => window.sceneKeys), 1);
+    await page.evaluate(() => document.querySelector('#stage').removeEventListener('keydown', window.sceneHandler, true));
+
+    // Editable and interactive scene controls own their keys.
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'scene-input';
+      document.querySelector('#stage').appendChild(input);
+      input.focus();
+    });
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.inputValue('#scene-input'), ' ');
+    assert.equal(await time(), 5);
+    assert(!await page.evaluate(() => player.playing));
+
+    await page.evaluate(() => {
+      const widget = document.createElement('div');
+      widget.id = 'scene-widget';
+      widget.tabIndex = 0;
+      document.querySelector('#stage').appendChild(widget);
+      widget.focus();
+    });
+    await page.keyboard.press('r');
+    assert.equal(await time(), 5);
+    await page.evaluate(() => {
+      document.querySelector('#scene-input').remove();
+      document.querySelector('#scene-widget').remove();
+    });
+
+    // Destroy keeps focus on the stage; a remount restores its tab position.
+    await tabTo('[data-action="reset"]');
+    await page.evaluate(() => player.destroy());
+    assert.equal(await page.locator('nav').count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'stage');
+    await page.evaluate(() => {
+      window.player = Studio.mount(document.querySelector('#stage'), { duration: 1, draw() {} }, { mode: 'animation' });
+    });
+    assert.equal(await page.evaluate(() => document.querySelector('#stage').getAttribute('tabindex')), '0');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'stage');
+    await tabTo('[data-action="reset"]');
+
+    // Re-mounting in place keeps focus on the stage and its tab position.
+    await page.evaluate(() => {
+      window.player = Studio.mount(document.querySelector('#stage'), { duration: 1, draw() {} }, { mode: 'animation' });
+    });
+    assert.equal(await page.evaluate(() => document.querySelector('#stage').getAttribute('tabindex')), '0');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'stage');
+
+    // Author tabindex survives mount, destroy and remount.
+    await page.evaluate(() => {
+      player.destroy();
+      document.querySelector('#stage').setAttribute('tabindex', '7');
+      window.player = Studio.mount(document.querySelector('#stage'), { duration: 1, draw() {} }, { mode: 'animation' });
+    });
+    await tabTo('[data-action="reset"]');
+    await page.evaluate(() => player.destroy());
+    assert.equal(await page.evaluate(() => document.querySelector('#stage').getAttribute('tabindex')), '7');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'stage');
+
+    assert.deepEqual(errors, []);
+    console.log('Passed: keyboard, focus and remount regressions');
+  } catch (error) {
+    await page.screenshot({ path: `${output}/regressions-failure.png` }).catch(() => {});
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
 try {
   for (const mode of ['animation', 'interactive']) {
     for (const viewport of [[1280, 720, false], [390, 844, true], [844, 390, true]]) {
       await check(mode, ...viewport);
     }
   }
+  await checkKeyboardFocusRegressions();
 } finally {
   await browser.close();
 }
