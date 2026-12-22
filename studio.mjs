@@ -23,15 +23,12 @@ const STUDIO_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_DIR = path.join(STUDIO_DIR, 'template');
 const VERSION = '0.3.0';
 const PREVIOUS_VERSION = '0.2.0';
-const GUIDED_FILES = [
-  'studio/player/guided.js',
-  'studio/player/guided-panel.js',
-  'studio/player/guided.css',
-];
-const TEMPLATE_FILES = [
+// The 0.2 snapshot predates the guided runtime. It is frozen: doctor keeps
+// accepting workspaces generated before guided existed, so this list must not
+// grow when the current template does.
+const LEGACY_FILES = [
   'studio/player/player.css',
   'studio/player/player.js',
-  ...GUIDED_FILES,
   'AGENTS.md',
   'PROJECT.md',
   'README.md',
@@ -43,8 +40,20 @@ const TEMPLATE_FILES = [
   '.opencode/skills/project-setup/SKILL.md',
   '.opencode/skills/story-planner/SKILL.md',
 ];
-// The 0.2 snapshot predates the guided runtime and is still accepted by doctor.
-const BASE_TEMPLATE_FILES = TEMPLATE_FILES.filter((rel) => !GUIDED_FILES.includes(rel));
+const GUIDED_FILES = [
+  'studio/player/guided.js',
+  'studio/player/guided-panel.js',
+  'studio/player/guided.css',
+];
+// The current allowlist copied by create. It is explicit on purpose: template/
+// is never walked recursively, so every generated file must be listed here.
+const TEMPLATE_FILES = [...LEGACY_FILES, ...GUIDED_FILES];
+// Manifests accepted by doctor, keyed by the version recorded in
+// studio/version.json. Older snapshots stay frozen when a release adds files.
+const SNAPSHOTS = new Map([
+  [VERSION, TEMPLATE_FILES],
+  [PREVIOUS_VERSION, LEGACY_FILES],
+]);
 const VALUE_OPTIONS = new Map([
   ['--parent', 'parent'],
   ['--title', 'title'],
@@ -309,8 +318,9 @@ function sameFileSet(files, expected) {
   );
 }
 
-// Returns the parsed manifest (or null) so doctor knows which snapshot to
-// expect on disk. Unknown versions and mismatched file lists are reported.
+// Validates studio/version.json against a known snapshot and returns the file
+// list expected on disk, or null when no snapshot applies. Unknown versions
+// and mismatched file lists are reported in problems.
 async function checkVersionFile(root, problems) {
   const versionPath = path.join(root, 'studio', 'version.json');
   let parsed;
@@ -324,17 +334,17 @@ async function checkVersionFile(root, problems) {
     problems.push('Invalid: studio/version.json (expected an object)');
     return null;
   }
+  const expected = SNAPSHOTS.get(parsed.version);
+  if (!expected) {
+    problems.push(
+      `Invalid: studio/version.json (expected version ${[...SNAPSHOTS.keys()].join(' or ')})`,
+    );
+    return null;
+  }
   if (!Array.isArray(parsed.files) || parsed.files.some((f) => typeof f !== 'string')) {
     problems.push('Invalid: studio/version.json (files must be an array of strings)');
-    return { version: parsed.version, files: null };
+    return expected;
   }
-  if (parsed.version !== VERSION && parsed.version !== PREVIOUS_VERSION) {
-    problems.push(
-      `Invalid: studio/version.json (expected version ${VERSION} or ${PREVIOUS_VERSION})`,
-    );
-    return { version: parsed.version, files: parsed.files };
-  }
-  const expected = parsed.version === PREVIOUS_VERSION ? BASE_TEMPLATE_FILES : TEMPLATE_FILES;
   if (!sameFileSet(parsed.files, expected)) {
     const missing = expected.filter((rel) => !parsed.files.includes(rel));
     const extra = parsed.files.filter((rel) => !expected.includes(rel));
@@ -346,7 +356,7 @@ async function checkVersionFile(root, problems) {
       `Invalid: studio/version.json (${parsed.version} files must match the snapshot${detail ? `: ${detail}` : ''})`,
     );
   }
-  return { version: parsed.version, files: parsed.files };
+  return expected;
 }
 
 async function checkPlaceholders(root, problems) {
@@ -387,8 +397,8 @@ async function doctor(targetArg) {
     } else if (!versionStat.isFile()) {
       problems.push(`Invalid: ${versionRel} (expected a file)`);
     } else {
-      const manifest = await checkVersionFile(root, problems);
-      if (manifest?.version === PREVIOUS_VERSION) requiredFiles = BASE_TEMPLATE_FILES;
+      const snapshot = await checkVersionFile(root, problems);
+      if (snapshot) requiredFiles = snapshot;
     }
     const fileStats = new Map();
     for (const rel of requiredFiles) {
