@@ -1,0 +1,26 @@
+# Dependencies and environments
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Generated output
+/build/
+/exports/
+*.log
+
+# Secrets and local settings
+.env
+.env.*
+*.pem
+*.key
+*.local
+/.local/
+/private/
+
+# OS and editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
