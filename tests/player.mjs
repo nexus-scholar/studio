@@ -18,12 +18,35 @@ async function check(mode, width, height, touch) {
   page.on('pageerror', error => errors.push(error.message));
   const action = name => page.locator(`[data-action="${name}"]`);
   const screenshot = state => page.screenshot({ path: `${output}/${mode}-${width}-${state}.png` });
+  const tabTo = async selector => {
+    for (let i = 0; i < 8; i++) {
+      if (await page.evaluate(sel => document.activeElement?.matches(sel), selector)) return;
+      await page.keyboard.press('Tab');
+    }
+    assert.fail(`Tab did not reach ${selector}`);
+  };
   try {
     await page.goto(new URL(`../examples/${mode}.html`, import.meta.url).href);
     assert.deepEqual(await page.locator('#stage').boundingBox(), { x: 0, y: 0, width, height });
     for (const button of ['reset', 'fullscreen']) assert(await action(button).isVisible());
     await screenshot('start');
     if (mode === 'animation') {
+      // Keyboard path: Tab reaches the stage then Play; Enter toggles playback.
+      await tabTo('#stage');
+      await tabTo('[data-action="play"]');
+      assert(await page.evaluate(() => document.activeElement.matches(':focus-visible')));
+      await page.keyboard.press('Enter');
+      assert(await page.evaluate(() => player.playing));
+      await page.keyboard.press('Enter');
+      assert(!await page.evaluate(() => player.playing));
+      // Stage shortcuts seek in 5s steps and clamp at both ends.
+      await page.locator('#stage').focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.evaluate(() => player.time), 5);
+      await page.keyboard.press('End');
+      assert.equal(await page.evaluate(() => player.time), 12);
+      await page.keyboard.press('Home');
+      assert.equal(await page.evaluate(() => player.time), 0);
       const frame = t => page.evaluate(time => {
         player.seek(time);
         return document.querySelector('canvas').toDataURL();
@@ -46,6 +69,10 @@ async function check(mode, width, height, touch) {
       else await page.mouse.move(width / 2, height / 2);
       assert.equal(await page.locator('nav').getAttribute('data-hidden'), 'false');
       assert(await page.evaluate(() => player.playing));
+      // A focused control keeps the bar visible past the auto-hide delay.
+      await tabTo('[data-action="seek"]');
+      await page.waitForTimeout(2400);
+      assert.equal(await page.locator('nav').getAttribute('data-hidden'), 'false');
       await action('play').press('Space');
       assert(!await page.evaluate(() => player.playing));
       await action('reset').click();
@@ -54,6 +81,16 @@ async function check(mode, width, height, touch) {
       assert.equal(await action('seek').count(), 0);
       const point = page.locator('#point');
       const home = await point.boundingBox();
+      // Keyboard path: Tab reaches the point visibly; arrows move it (Shift = large step).
+      await tabTo('#point');
+      assert(await page.evaluate(() => document.activeElement.matches(':focus-visible')));
+      await page.keyboard.press('ArrowUp');
+      assert((await point.boundingBox()).y < home.y);
+      await page.keyboard.press('Shift+ArrowRight');
+      assert((await point.boundingBox()).x > home.x + 20);
+      await tabTo('[data-action="reset"]');
+      await page.keyboard.press('Enter');
+      assert.deepEqual(await point.boundingBox(), home);
       await point.press('ArrowRight');
       assert((await point.boundingBox()).x > home.x);
       await point.press('ArrowLeft');
@@ -77,10 +114,16 @@ async function check(mode, width, height, touch) {
     await action('fullscreen').click();
     await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 3000 });
     await page.evaluate(() => document.exitFullscreen());
+    // Destroying the player while a control is focused returns focus to the stage.
+    await tabTo('[data-action="reset"]');
     await page.evaluate(() => player.destroy());
     assert.equal(await page.locator('nav').count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'stage');
     assert.deepEqual(errors, []);
     console.log('Passed:', mode, width, height);
+  } catch (error) {
+    await screenshot('failure').catch(() => {});
+    throw error;
   } finally {
     await page.close();
   }
