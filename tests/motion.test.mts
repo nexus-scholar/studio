@@ -1,12 +1,12 @@
 // Unit tests for the examples-only motion helpers.
-// Run with: node --test tests/motion.test.mjs
+// Run with: node --test tests/motion.test.mts
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-import Motion from '../examples/motion.js';
+import { loadMotionArtifact } from './artifacts.mts';
 
-const { clamp, lerp, progress, smoothstep } = Motion;
+const { clamp, lerp, progress, smoothstep } = loadMotionArtifact();
 
 test('clamp holds values inside [min, max]', () => {
   assert.equal(clamp(5, 0, 10), 5);

@@ -1,22 +1,27 @@
 // Integration tests for the studio CLI `create` / `doctor` contract.
-// Run with: node --test tests/create.test.mjs
-import { execFileSync } from 'node:child_process';
+// Run with: node --test tests/create.test.mts
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   GUIDED_FILES,
+  GUIDED_VERSION,
   LEGACY_FILES,
-  PREVIOUS_VERSION,
+  LEGACY_VERSION,
   PROJECT_FILES,
+  SNAPSHOTS,
   TEMPLATE_FILES,
   VERSION,
-} from './workspace-manifest.mjs';
-
-const studioMjs = fileURLToPath(new URL('../studio.mjs', import.meta.url));
+} from './workspace-manifest.mts';
+import {
+  assertDoctorOk,
+  combined,
+  makeTempRoot,
+  readProjectFile,
+  runStudio,
+} from './cli-harness.mts';
 
 // The template ships these classic scripts on purpose.
 const PLAYER_SCRIPTS = new Set([
@@ -27,47 +32,49 @@ const PLAYER_SCRIPTS = new Set([
 
 // Markers of the source workspace / a specific identity that a fresh,
 // generic template must never copy in.
-const PRIVATE_MARKERS = [
-  'nexus-scholar',
-  'Nexus Scholar',
-];
+const PRIVATE_MARKERS = ['nexus-scholar', 'Nexus Scholar'];
 
 const SCRIPT_FILE = /\.(mjs|cjs|js|ps1|sh|bat|cmd|py|exe)$/i;
 
-function run(args, options = {}) {
-  try {
-    const stdout = execFileSync(
-      process.execPath,
-      [studioMjs, ...args],
-      {
-        cwd: options.cwd,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    );
-    return { status: 0, stdout: stdout ?? '', stderr: '' };
-  } catch (err) {
-    return {
-      status: typeof err.status === 'number' ? err.status : 1,
-      stdout: String(err.stdout ?? ''),
-      stderr: String(err.stderr ?? err.message ?? ''),
-    };
-  }
+interface WorkspaceManifest {
+  version: string;
+  files: string[];
 }
 
-function combined(result) {
-  return `${result.stdout}\n${result.stderr}`;
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item: unknown) => typeof item === 'string')
+  );
 }
 
-function makeTempRoot(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-create-test-'));
-  t.after(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-  return root;
+function isWorkspaceManifest(value: unknown): value is WorkspaceManifest {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'version' in value &&
+    typeof value.version === 'string' &&
+    'files' in value &&
+    isStringArray(value.files)
+  );
 }
 
-function listFiles(dir, base = dir, out = []) {
+function readManifest(projectDir: string): WorkspaceManifest {
+  const parsed: unknown = JSON.parse(
+    readProjectFile(projectDir, 'studio/version.json'),
+  );
+  assert.ok(isWorkspaceManifest(parsed), 'studio/version.json must hold a manifest');
+  return parsed;
+}
+
+function writeManifest(projectDir: string, manifest: WorkspaceManifest): void {
+  fs.writeFileSync(
+    path.join(projectDir, 'studio', 'version.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+}
+
+function listFiles(dir: string, base = dir, out: string[] = []): string[] {
   const entries = fs
     .readdirSync(dir, { withFileTypes: true })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -83,11 +90,7 @@ function listFiles(dir, base = dir, out = []) {
   return out;
 }
 
-function readProjectFile(projectDir, relativePath) {
-  return fs.readFileSync(path.join(projectDir, ...relativePath.split('/')), 'utf8');
-}
-
-function assertTemplateProject(projectDir) {
+function assertTemplateProject(projectDir: string): void {
   for (const relativePath of PROJECT_FILES) {
     const full = path.join(projectDir, ...relativePath.split('/'));
     assert.ok(
@@ -124,7 +127,7 @@ function assertTemplateProject(projectDir) {
     );
   }
 
-  const version = JSON.parse(readProjectFile(projectDir, 'studio/version.json'));
+  const version = readManifest(projectDir);
   assert.equal(version.version, VERSION);
   assert.deepEqual(
     [...version.files].sort(),
@@ -135,7 +138,13 @@ function assertTemplateProject(projectDir) {
 
 // No copied identity, private/absolute paths, and option substitutions
 // appear in any template file other than PROJECT.md.
-function assertNoCopiedIdentity(projectDir, { tokens = [], absolutes = [] } = {}) {
+function assertNoCopiedIdentity(
+  projectDir: string,
+  { tokens = [], absolutes = [] }: {
+    tokens?: readonly string[];
+    absolutes?: readonly string[];
+  } = {},
+): void {
   for (const relativePath of PROJECT_FILES) {
     const content = readProjectFile(projectDir, relativePath);
     const lower = content.toLowerCase();
@@ -181,7 +190,10 @@ function assertNoCopiedIdentity(projectDir, { tokens = [], absolutes = [] } = {}
   }
 }
 
-function assertSubstitutionsInProject(projectDir, values) {
+function assertSubstitutionsInProject(
+  projectDir: string,
+  values: readonly string[],
+): void {
   const projectMd = readProjectFile(projectDir, 'PROJECT.md');
   assert.ok(projectMd.trim().length > 0, 'PROJECT.md must not be empty');
   for (const value of values) {
@@ -192,8 +204,18 @@ function assertSubstitutionsInProject(projectDir, values) {
   }
 }
 
-function createOk(t, { name, parent, cwd, extraArgs = [] }) {
-  const result = run(
+function createOk({
+  name,
+  parent,
+  cwd,
+  extraArgs = [],
+}: {
+  name: string;
+  parent: string;
+  cwd: string;
+  extraArgs?: string[];
+}): string {
+  const result = runStudio(
     ['create', name, '--parent', parent, ...extraArgs],
     { cwd },
   );
@@ -206,17 +228,7 @@ function createOk(t, { name, parent, cwd, extraArgs = [] }) {
   return projectDir;
 }
 
-function assertDoctorOk(projectDir, options = {}) {
-  const args = options.useCwd ? ['doctor'] : ['doctor', projectDir];
-  const result = run(args, { cwd: options.cwd });
-  assert.equal(
-    result.status,
-    0,
-    `doctor ${options.useCwd ? '(cwd)' : projectDir} failed:\n${combined(result)}`,
-  );
-}
-
-function gitAvailable() {
+function gitAvailable(): boolean {
   try {
     execFileSync('git', ['--version'], {
       encoding: 'utf8',
@@ -234,7 +246,7 @@ const hasGit = gitAvailable();
 
 test('--help exits 0 and mentions create and doctor', (t) => {
   const root = makeTempRoot(t);
-  const result = run(['--help'], { cwd: root });
+  const result = runStudio(['--help'], { cwd: root });
   assert.equal(result.status, 0, combined(result));
   assert.match(combined(result), /create/i);
   assert.match(combined(result), /doctor/i);
@@ -250,7 +262,7 @@ test('create with no optional values makes a valid template project', (t) => {
   fs.mkdirSync(otherCwd);
 
   const name = 'Blank Project';
-  const projectDir = createOk(t, { name, parent, cwd: otherCwd });
+  const projectDir = createOk({ name, parent, cwd: otherCwd });
 
   assertTemplateProject(projectDir);
   assertNoCopiedIdentity(projectDir, { absolutes: [root, parent] });
@@ -269,7 +281,7 @@ test('create without --parent defaults to the current working directory', (t) =>
   fs.mkdirSync(parent);
 
   const name = 'Default-Parent_2026';
-  const result = run(['create', name], { cwd: parent });
+  const result = runStudio(['create', name], { cwd: parent });
   assert.equal(result.status, 0, combined(result));
 
   const projectDir = path.join(parent, name);
@@ -285,7 +297,7 @@ test('create --parent relocates the project away from the cwd', (t) => {
   fs.mkdirSync(parent, { recursive: true });
 
   const name = 'Relocated-At-Create';
-  const projectDir = createOk(t, { name, parent, cwd });
+  const projectDir = createOk({ name, parent, cwd });
 
   assert.equal(
     fs.existsSync(path.join(cwd, name)),
@@ -303,7 +315,7 @@ test('a created project still doctors clean after being moved', (t) => {
   fs.mkdirSync(parentA);
   fs.mkdirSync(parentB, { recursive: true });
 
-  const projectDir = createOk(t, {
+  const projectDir = createOk({
     name: 'Movable-Project',
     parent: parentA,
     cwd: root,
@@ -332,7 +344,7 @@ test('create with French values substitutes them only in PROJECT.md', (t) => {
     subject: 'Sciences physiques 7421',
   };
   const name = 'Projet Français 7421';
-  const projectDir = createOk(t, {
+  const projectDir = createOk({
     name,
     parent,
     cwd: root,
@@ -367,7 +379,7 @@ test('create with Arabic values substitutes them only in PROJECT.md', (t) => {
     subject: 'العلوم الفيزيائية 8421',
   };
   const name = 'مشروع عربي 8421';
-  const projectDir = createOk(t, {
+  const projectDir = createOk({
     name,
     parent,
     cwd: root,
@@ -394,7 +406,7 @@ test('doctor passes on a fresh project, by path and by default cwd', (t) => {
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
-  const projectDir = createOk(t, { name: 'Doctor-Project', parent, cwd: root });
+  const projectDir = createOk({ name: 'Doctor-Project', parent, cwd: root });
 
   assertDoctorOk(projectDir);
   assertDoctorOk(projectDir, { useCwd: true, cwd: projectDir });
@@ -404,11 +416,11 @@ test('doctor fails when a required template file is missing', (t) => {
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
-  const projectDir = createOk(t, { name: 'Broken-Project', parent, cwd: root });
+  const projectDir = createOk({ name: 'Broken-Project', parent, cwd: root });
 
   fs.rmSync(path.join(projectDir, 'docs', 'STATE.md'));
 
-  const result = run(['doctor', projectDir], { cwd: root });
+  const result = runStudio(['doctor', projectDir], { cwd: root });
   assert.notEqual(result.status, 0, 'doctor must fail when a file is missing');
   assert.match(
     combined(result),
@@ -423,7 +435,7 @@ test('doctor fails for a nonexistent path and for an empty folder', (t) => {
   fs.mkdirSync(empty);
 
   for (const target of [path.join(root, 'does-not-exist'), empty]) {
-    const result = run(['doctor', target], { cwd: root });
+    const result = runStudio(['doctor', target], { cwd: root });
     assert.notEqual(
       result.status,
       0,
@@ -436,41 +448,83 @@ test('doctor validates 0.2.0 workspaces against the original file list', (t) => 
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
-  const projectDir = createOk(t, { name: 'Legacy-Project', parent, cwd: root });
+  const projectDir = createOk({ name: 'Legacy-Project', parent, cwd: root });
 
   for (const rel of GUIDED_FILES) {
     fs.rmSync(path.join(projectDir, ...rel.split('/')));
   }
-  fs.writeFileSync(
-    path.join(projectDir, 'studio', 'version.json'),
-    `${JSON.stringify({ version: PREVIOUS_VERSION, files: LEGACY_FILES }, null, 2)}\n`,
-  );
+  writeManifest(projectDir, {
+    version: LEGACY_VERSION,
+    files: [...LEGACY_FILES],
+  });
 
   assertDoctorOk(projectDir);
 
   // The 0.2 snapshot still requires its own files on disk.
   fs.rmSync(path.join(projectDir, 'AGENTS.md'));
-  const broken = run(['doctor', projectDir], { cwd: root });
+  const broken = runStudio(['doctor', projectDir], { cwd: root });
   assert.notEqual(broken.status, 0, 'doctor must check the 0.2 file list on disk');
   assert.match(combined(broken), /AGENTS\.md/);
 });
 
-test('doctor rejects a broken 0.3.0 manifest merely relabelled as 0.2.0', (t) => {
+test('doctor validates 0.3.0 workspaces against the guided file list', (t) => {
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
-  const projectDir = createOk(t, { name: 'Relabelled-Project', parent, cwd: root });
-  const versionPath = path.join(projectDir, 'studio', 'version.json');
-  const manifest = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
+  const projectDir = createOk({ name: 'Guided-Project', parent, cwd: root });
+
+  // 0.4 ships exactly the 0.3 file set, so relabelling is a real 0.3 workspace.
+  writeManifest(projectDir, {
+    version: GUIDED_VERSION,
+    files: [...TEMPLATE_FILES],
+  });
+  assertDoctorOk(projectDir);
+
+  fs.rmSync(path.join(projectDir, 'studio', 'player', 'guided.css'));
+  const broken = runStudio(['doctor', projectDir], { cwd: root });
+  assert.notEqual(broken.status, 0, 'doctor must check the 0.3 file list on disk');
+  assert.match(combined(broken), /guided\.css/);
+});
+
+test('doctor accepts every supported manifest snapshot', (t) => {
+  for (const [version, files] of SNAPSHOTS) {
+    const root = makeTempRoot(t);
+    const parent = path.join(root, 'parent');
+    fs.mkdirSync(parent);
+    const projectDir = createOk({
+      name: `Snapshot-${version.replaceAll('.', '-')}`,
+      parent,
+      cwd: root,
+    });
+
+    // Rebuild the exact snapshot: drop generated files the version did not
+    // know about yet, then record its own manifest.
+    for (const rel of listFiles(projectDir)) {
+      if (rel === 'studio/version.json') continue;
+      if (!files.includes(rel)) {
+        fs.rmSync(path.join(projectDir, ...rel.split('/')));
+      }
+    }
+    writeManifest(projectDir, { version, files: [...files] });
+    assertDoctorOk(projectDir);
+  }
+});
+
+test('doctor rejects a broken 0.4.0 manifest merely relabelled as 0.2.0', (t) => {
+  const root = makeTempRoot(t);
+  const parent = path.join(root, 'parent');
+  fs.mkdirSync(parent);
+  const projectDir = createOk({ name: 'Relabelled-Project', parent, cwd: root });
+  const manifest = readManifest(projectDir);
 
   manifest.files = manifest.files.filter((rel) => rel !== 'studio/player/guided.css');
-  fs.writeFileSync(versionPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  const broken = run(['doctor', projectDir], { cwd: root });
-  assert.notEqual(broken.status, 0, 'a 0.3.0 manifest missing guided.css must fail');
+  writeManifest(projectDir, manifest);
+  const broken = runStudio(['doctor', projectDir], { cwd: root });
+  assert.notEqual(broken.status, 0, 'a 0.4.0 manifest missing guided.css must fail');
 
-  manifest.version = PREVIOUS_VERSION;
-  fs.writeFileSync(versionPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  const relabelled = run(['doctor', projectDir], { cwd: root });
+  manifest.version = LEGACY_VERSION;
+  writeManifest(projectDir, manifest);
+  const relabelled = runStudio(['doctor', projectDir], { cwd: root });
   assert.notEqual(relabelled.status, 0, 'changing only the version must not make it pass');
 });
 
@@ -478,13 +532,12 @@ test('doctor rejects a manifest with an unexpected file entry', (t) => {
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
-  const projectDir = createOk(t, { name: 'Extra-Entry', parent, cwd: root });
-  const versionPath = path.join(projectDir, 'studio', 'version.json');
-  const manifest = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
+  const projectDir = createOk({ name: 'Extra-Entry', parent, cwd: root });
+  const manifest = readManifest(projectDir);
 
   manifest.files.push('studio/player/extra.js');
-  fs.writeFileSync(versionPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  const result = run(['doctor', projectDir], { cwd: root });
+  writeManifest(projectDir, manifest);
+  const result = runStudio(['doctor', projectDir], { cwd: root });
   assert.notEqual(result.status, 0, 'an unexpected manifest entry must fail');
   assert.match(combined(result), /unexpected/i);
 });
@@ -498,7 +551,7 @@ test('create refuses to overwrite an existing empty folder', (t) => {
   const target = path.join(parent, 'Taken-Name');
   fs.mkdirSync(target);
 
-  const result = run(['create', 'Taken-Name', '--parent', parent], { cwd: root });
+  const result = runStudio(['create', 'Taken-Name', '--parent', parent], { cwd: root });
   assert.notEqual(result.status, 0, combined(result));
   assert.deepEqual(
     fs.readdirSync(target),
@@ -514,7 +567,7 @@ test('create refuses to overwrite an existing file', (t) => {
   const target = path.join(parent, 'Taken-Name');
   fs.writeFileSync(target, 'keep me\n', 'utf8');
 
-  const result = run(['create', 'Taken-Name', '--parent', parent], { cwd: root });
+  const result = runStudio(['create', 'Taken-Name', '--parent', parent], { cwd: root });
   assert.notEqual(result.status, 0, combined(result));
   assert.equal(fs.readFileSync(target, 'utf8'), 'keep me\n');
 });
@@ -524,10 +577,10 @@ test('second create with the same name fails and leaves the first project intact
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
 
-  const projectDir = createOk(t, { name: 'Once-Only', parent, cwd: root });
+  const projectDir = createOk({ name: 'Once-Only', parent, cwd: root });
   const before = readProjectFile(projectDir, 'PROJECT.md');
 
-  const result = run(['create', 'Once-Only', '--parent', parent], { cwd: root });
+  const result = runStudio(['create', 'Once-Only', '--parent', parent], { cwd: root });
   assert.notEqual(result.status, 0, combined(result));
   assert.equal(readProjectFile(projectDir, 'PROJECT.md'), before);
   assertTemplateProject(projectDir);
@@ -539,7 +592,7 @@ test('create without --git produces no .git folder', (t) => {
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
-  const projectDir = createOk(t, { name: 'No-Git-Project', parent, cwd: root });
+  const projectDir = createOk({ name: 'No-Git-Project', parent, cwd: root });
   assert.equal(fs.existsSync(path.join(projectDir, '.git')), false);
 });
 
@@ -552,7 +605,7 @@ test('create --git initialises a repository when git is available', (t) => {
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
 
-  const projectDir = createOk(t, {
+  const projectDir = createOk({
     name: 'Git-Project',
     parent,
     cwd: root,
@@ -563,9 +616,11 @@ test('create --git initialises a repository when git is available', (t) => {
     fs.existsSync(path.join(projectDir, '.git')),
     'create --git must produce a .git folder',
   );
-  const inside = execFileSync('git', ['-C', projectDir, 'rev-parse', '--is-inside-work-tree'], {
-    encoding: 'utf8',
-  });
+  const inside = execFileSync(
+    'git',
+    ['-C', projectDir, 'rev-parse', '--is-inside-work-tree'],
+    { encoding: 'utf8' },
+  );
   assert.equal(inside.trim(), 'true');
 
   // The template itself is unchanged by --git, and doctor still passes.
@@ -576,7 +631,7 @@ test('create --git initialises a repository when git is available', (t) => {
 
 // ------------------------------------------------------------ invalid input
 
-const INVALID_NAME_CASES = [
+const INVALID_NAME_CASES: ReadonlyArray<readonly [string, string]> = [
   ['empty name', ''],
   ['whitespace-only name', '   '],
   ['dot-dot traversal', '..'],
@@ -603,7 +658,7 @@ for (const [label, name] of INVALID_NAME_CASES) {
     const parent = path.join(root, 'parent');
     fs.mkdirSync(parent);
 
-    const result = run(['create', name, '--parent', parent], { cwd: parent });
+    const result = runStudio(['create', name, '--parent', parent], { cwd: parent });
     assert.notEqual(
       result.status,
       0,
@@ -624,7 +679,7 @@ for (const [label, name] of INVALID_NAME_CASES) {
   });
 }
 
-const INVALID_OPTION_CASES = [
+const INVALID_OPTION_CASES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['unknown command', ['frobnicate']],
   ['create without a name', ['create']],
   ['create with an extra positional argument', ['create', 'Good-Name', 'Extra']],
@@ -652,7 +707,7 @@ for (const [label, args] of INVALID_OPTION_CASES) {
     const parent = path.join(root, 'parent');
     fs.mkdirSync(parent);
 
-    const result = run(args, { cwd: parent });
+    const result = runStudio(args, { cwd: parent });
     assert.notEqual(result.status, 0, `CLI must reject: ${label}`);
     assert.deepEqual(
       fs.readdirSync(parent),

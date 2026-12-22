@@ -3,7 +3,7 @@
 [All guides](README.md) · [Previous: Guided experiences](checkpoints.md) · [Design reference](guided-experiences.md)
 
 > [!NOTE]
-> This chapter explains the **delivered 0.3 behavior**. The module boundaries and pseudocode are illustrative; for the public API, see [the player](player.md).
+> This chapter explains the **delivered 0.3 behavior**, unchanged in 0.4. The module boundaries and pseudocode are illustrative; for the public API, see [the player](player.md).
 
 Suppose a participant answers a question, moves a triangle's apex and rewinds to check the original figure. You want the earlier frame to look exactly as it did before. You also want the participant's answer and their last manipulation to survive. A single playback position can't tell you all three things.
 
@@ -171,6 +171,8 @@ flowchart TD
     GuidedCSS["guided.css"] --> Panel
 ```
 
+The shipped `player.js`, `guided.js` and `guided-panel.js` are generated from `src/player/` (mount, clock, controls, keyboard, lifecycle) and `src/guided/` (engine, progress, snapshots, validation, panel). Edit the TypeScript modules and run `npm run build`; do not edit the bundles.
+
 For instance, a test could request a seek from 2 to 8 with an unresolved requirement at 4. The expected result is time 4, paused, with the relevant checkpoint active. That rule should produce the same answer for an SVG, Canvas or WebGL scene.
 
 ### Implementation sequence
@@ -217,7 +219,7 @@ flowchart TD
     Profile --> Definition["Scene, original assets and experience definition"]
     Definition --> Player["Player and scene renderer"]
     Player --> Browser["Interactive HTML · available today"]
-    Player -.-> Guided["Guided presentation · 0.3"]
+    Player -.-> Guided["Guided presentation · since 0.3"]
     Player -.-> Export["Future production tools"]
     Export -.-> Film["Video"]
     Export -.-> Stills["Diagrams and stills"]
@@ -232,10 +234,11 @@ The reusable part is the model: base, height and area. The pacing, framing and c
 From the repository root with Node.js 24:
 
 ```sh
-node --test "tests/*.test.mjs"
+npm ci
+npm run check
 ```
 
-For browser checks, make Playwright available locally and install Chrome. Run `node tests/player.mjs` and `node tests/guided-browser.mjs`. Set `STUDIO_PLAYWRIGHT` to an absolute module path if needed. Set `STUDIO_REQUIRE_BROWSER=1` when running the portability suite to make a missing browser a failure instead of a skip.
+`npm run check` runs the type check, verifies the checked-in bundles are current and runs the `.mts` test suite. For browser checks, make Chrome available. Run `npm run test:browser` and `STUDIO_REQUIRE_BROWSER=1 npm run test:portability`. Set `STUDIO_PLAYWRIGHT` to an absolute module path if Playwright is installed elsewhere.
 
 Browser simulation checks layout and input handling at several screen sizes. Test physical devices, assistive technology and real participants separately before drawing conclusions about usability.
 

@@ -2,7 +2,7 @@
 
 [All guides](README.md) · [Illustrated walkthrough](checkpoints.md) · [Runtime diagrams](runtime.md)
 
-**Delivered in Studio 0.3.** This document specifies the guided behavior implemented by `guided.js`, `guided-panel.js` and the player integration. Items still deferred are marked as future work below.
+**Delivered in Studio 0.3.** This document specifies the guided behavior implemented by `src/guided/` (`engine`, `progress`, `snapshots`, `validation` and `panel`) and the player integration. The shipped `guided.js` and `guided-panel.js` are generated classic scripts. Items still deferred are marked as future work below.
 
 Guided experiences add checkpoints to a seekable animation. Projects supply prompts, visual content and localized labels. A course might label its pacing choices “Student” and “Classroom”; a product demonstration might use “Explore” and “Presentation”. These labels never drive player logic.
 

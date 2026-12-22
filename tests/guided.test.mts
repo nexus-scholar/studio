@@ -1,18 +1,45 @@
 // Unit tests for the guided experiences engine (no DOM, no browser).
-// Run with: node --test tests/guided.test.mjs
+// Run with: node --test tests/guided.test.mts
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import {
+  isGuidedEngine,
+  loadGuidedArtifact,
+  type GuidedEngine,
+  type GuidedKind,
+  type GuidedModule,
+} from './artifacts.mts';
 
-const require = createRequire(import.meta.url);
-const { create } = require('../template/studio/player/guided.js');
+const { create } = loadGuidedArtifact();
 
 const DURATION = 10;
 
-const pause = (at, extra = {}) => ({ at, kind: 'pause', prompt: `pause at ${at}`, ...extra });
-const response = (at, extra = {}) => ({
+interface CheckpointInput {
+  at: number;
+  kind: GuidedKind;
+  prompt: string;
+  required?: boolean;
+  options?: string[];
+  expectedIndex?: number;
+  explain?: string;
+  metadata?: Record<string, unknown>;
+}
+
+interface GuidedTestConfig {
+  pacing?: unknown;
+  checkpoints?: unknown[];
+}
+
+const pause = (at: number, extra: Partial<CheckpointInput> = {}): CheckpointInput => ({
+  at,
+  kind: 'pause',
+  prompt: `pause at ${at}`,
+  ...extra,
+});
+
+const response = (at: number, extra: Partial<CheckpointInput> = {}): CheckpointInput => ({
   at,
   kind: 'response',
   prompt: `response at ${at}`,
@@ -20,14 +47,18 @@ const response = (at, extra = {}) => ({
   expectedIndex: 1,
   ...extra,
 });
-const interaction = (at, extra = {}) => ({
+
+const interaction = (at: number, extra: Partial<CheckpointInput> = {}): CheckpointInput => ({
   at,
   kind: 'interaction',
   prompt: `interaction at ${at}`,
   ...extra,
 });
 
-function make(checkpoints = [], config = {}) {
+function make(
+  checkpoints: CheckpointInput[] = [],
+  config: GuidedTestConfig = {},
+): GuidedEngine {
   return create({ checkpoints, ...config }, DURATION);
 }
 
@@ -40,7 +71,7 @@ test('create rejects invalid durations and configurations', () => {
   assert.throws(() => create({ pacing: 'fast' }, DURATION), TypeError);
   assert.throws(() => create({ checkpoints: {} }, DURATION), TypeError);
 
-  const invalid = [
+  const invalid: Array<[string, unknown]> = [
     ['negative at', { at: -1, kind: 'pause', prompt: 'p' }],
     ['at beyond duration', { at: 11, kind: 'pause', prompt: 'p' }],
     ['non-finite at', { at: NaN, kind: 'pause', prompt: 'p' }],
@@ -84,18 +115,23 @@ test('checkpoint snapshots are defensive copies', () => {
   const config = { checkpoints: [response(2, { explain: 'because' })] };
   const engine = create(config, DURATION);
 
-  config.checkpoints[0].prompt = 'mutated';
-  config.checkpoints[0].options[0] = 'mutated';
+  const checkpoint = config.checkpoints[0];
+  checkpoint.prompt = 'mutated';
+  const options = checkpoint.options;
+  assert.ok(options);
+  options[0] = 'mutated';
 
   const first = engine.checkpoints;
   assert.equal(first[0].prompt, 'response at 2');
-  assert.equal(first[0].options[0], 'wrong');
+  const firstOptions = first[0].options;
+  assert.ok(firstOptions);
+  assert.equal(firstOptions[0], 'wrong');
   assert.equal(first[0].explain, 'because');
 
   first[0].status = 'complete';
   first[0].revealed = true;
-  first[0].options.push('extra');
-  first.push({ at: 99 });
+  firstOptions.push('extra');
+  first.push({ ...first[0], at: 99 });
 
   const second = engine.checkpoints;
   assert.equal(second.length, 1);
@@ -153,8 +189,12 @@ test('a long frame stops exactly at the first incomplete checkpoint', () => {
 
 test('tied checkpoints open one at a time in author order', () => {
   // Author order differs from chronological order; ties keep array order.
-  const engine = make([pause(2, { prompt: 'first tie' }), pause(1), pause(2, { prompt: 'second tie' })]);
-  const seen = [];
+  const engine = make([
+    pause(2, { prompt: 'first tie' }),
+    pause(1),
+    pause(2, { prompt: 'second tie' }),
+  ]);
+  const seen: Array<number | null> = [];
 
   engine.play();
   engine.tick(5);
@@ -549,7 +589,10 @@ test('replay preserves completed checkpoints and play at the end restarts', () =
   engine.replay();
   assert.equal(engine.time, 0);
   assert.equal(engine.playing, true);
-  assert.deepEqual(engine.checkpoints.map((checkpoint) => checkpoint.status), ['complete', 'complete']);
+  assert.deepEqual(
+    engine.checkpoints.map((checkpoint) => checkpoint.status),
+    ['complete', 'complete'],
+  );
   engine.tick(100);
   assert.equal(engine.active, null);
   assert.equal(engine.time, DURATION);
@@ -593,10 +636,15 @@ test('the classic script publishes window.StudioGuided', () => {
     new URL('../template/studio/player/guided.js', import.meta.url),
     'utf8',
   );
-  const window = { document: {} };
-  vm.runInContext(source, vm.createContext({ window }));
-  assert.equal(typeof window.StudioGuided.create, 'function');
-  const engine = window.StudioGuided.create({ checkpoints: [pause(1)] }, DURATION);
+  const classicWindow: { document: Record<string, never>; StudioGuided?: GuidedModule } = {
+    document: {},
+  };
+  vm.runInContext(source, vm.createContext({ window: classicWindow }));
+  const published = classicWindow.StudioGuided;
+  assert.ok(published);
+  assert.equal(typeof published.create, 'function');
+  const engine: unknown = published.create({ checkpoints: [pause(1)] }, DURATION);
+  assert.ok(isGuidedEngine(engine));
   engine.play();
   engine.tick(5);
   assert.equal(engine.active, 0);
