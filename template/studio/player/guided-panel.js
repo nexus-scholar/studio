@@ -221,15 +221,11 @@
 
     var destroyed = false;
     var isOpen = false;
-    var lastCheckpoint = null;
     var lastActive = null;
-    var lastPacing = null;
     var lastOptionsKey = null;
     var lastResponse = null;
-    var lastCorrect = null;
     var lastFeedbackText = '';
     var lastAnnouncement = '';
-    var localRevealFor = null;
     var addedRootTabIndex = false;
 
     function optionsKey(options) {
@@ -297,13 +293,6 @@
       submitButton.disabled = selectedOption() === null;
     }
 
-    function isRevealed(checkpoint) {
-      if (!checkpoint) return false;
-      if (checkpoint.revealed === true) return true;
-      var status = typeof checkpoint.status === 'string' ? checkpoint.status.toLowerCase() : '';
-      return status === 'revealed' || status === 'answer-shown' || status === 'shown';
-    }
-
     function expectedAnswerText(checkpoint) {
       var options = checkpoint && Array.isArray(checkpoint.options) ? checkpoint.options : [];
       var expected = checkpoint ? toIndex(checkpoint.expectedIndex) : null;
@@ -352,15 +341,11 @@
       panel.removeAttribute('data-pacing');
       panel.removeAttribute('data-attempts');
 
-      lastCheckpoint = null;
       lastActive = null;
-      lastPacing = null;
       lastOptionsKey = null;
       lastResponse = null;
-      lastCorrect = null;
       lastFeedbackText = '';
       lastAnnouncement = '';
-      localRevealFor = null;
       live.textContent = '';
       clearOptions();
 
@@ -371,26 +356,27 @@
       if (destroyed) return;
       engine = engine && typeof engine === 'object' ? engine : {};
 
-      var checkpoints = Array.isArray(engine.checkpoints) ? engine.checkpoints : [];
       var active = toIndex(engine.active);
-      if (active !== null && active >= checkpoints.length) active = null;
+      // Read the checkpoint snapshot only when a checkpoint is open: during
+      // ordinary playback the panel stays closed and this render is cheap.
+      var checkpoints = null;
+      if (active !== null) {
+        checkpoints = Array.isArray(engine.checkpoints) ? engine.checkpoints : [];
+        if (active >= checkpoints.length) active = null;
+      }
 
       var previouslyFocused = null;
       try { previouslyFocused = doc.activeElement; } catch (err) {}
       var focusedInsideBefore = !!(previouslyFocused && panel.contains(previouslyFocused));
 
       if (active === null) {
-        closePanel(focusedInsideBefore);
+        if (isOpen) closePanel(focusedInsideBefore);
         return;
       }
 
       var checkpoint = checkpoints[active] || {};
       var pacing = engine.pacing === 'presenterLed' ? 'presenterLed' : 'selfPaced';
-      if (lastPacing !== null && pacing !== lastPacing) localRevealFor = null;
-      lastPacing = pacing;
-
       var changed = active !== lastActive;
-      lastCheckpoint = checkpoint;
 
       isOpen = true;
       setHidden(panel, false);
@@ -418,7 +404,8 @@
       var isResponse = kind === 'response' && options.length > 0;
       var response = toIndex(checkpoint.response);
       var correct = checkpoint.correct === true ? true : checkpoint.correct === false ? false : null;
-      var revealed = isRevealed(checkpoint) || localRevealFor === active;
+      // One engine-owned reveal signal; the panel never infers it from status.
+      var revealed = checkpoint.revealed === true;
 
       setHidden(optionsFieldset, !isResponse);
       if (isResponse) {
@@ -428,9 +415,6 @@
           lastOptionsKey = key;
         } else if (response !== lastResponse) {
           syncChecked(response);
-        } else if (correct === null && lastCorrect === false && response !== null) {
-          // A retry may keep the last response index while clearing the choice.
-          syncChecked(null);
         }
         setOptionsDisabled(correct === true || revealed);
         refreshSubmitState();
@@ -497,19 +481,6 @@
 
       lastActive = active;
       lastResponse = response;
-      lastCorrect = correct;
-    }
-
-    function revealLocally() {
-      if (lastActive === null || !lastCheckpoint) return;
-      localRevealFor = lastActive;
-      var answerText = expectedAnswerText(lastCheckpoint);
-      feedback.textContent = answerText;
-      feedback.setAttribute('data-tone', 'answer');
-      setHidden(feedback, false);
-      setHidden(revealButton, true);
-      setOptionsDisabled(true);
-      announce(answerText);
     }
 
     function onOptionsChange() {
@@ -532,7 +503,7 @@
         if (isOpen) focusElement(heading);
         else focusStage();
       } else if (action === 'reveal') {
-        revealLocally();
+        // The engine owns the reveal; the panel renders the returned snapshot.
         dispatch('reveal');
       } else if (action === 'continue') {
         dispatch('continue');

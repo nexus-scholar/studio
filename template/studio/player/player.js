@@ -178,8 +178,6 @@
       guided = {
         engine: guidedEngine,
         panel: null,
-        lastSignature: null,
-        lastActive: null,
         interaction: null
       };
     }
@@ -350,50 +348,12 @@
       return active === undefined ? null : active;
     }
 
-    function guidedSignature(engine) {
-      var parts = [
-        String(engine.active),
-        String(engine.pacing),
-        String(engine.playing),
-        String(engine.canContinue),
-        String(engine.time)
-      ];
-      var checkpoints = engine.checkpoints || [];
-      for (var i = 0; i < checkpoints.length; i++) {
-        var checkpoint = checkpoints[i] || {};
-        parts.push([
-          checkpoint.at,
-          checkpoint.kind,
-          checkpoint.status,
-          checkpoint.response,
-          checkpoint.correct,
-          checkpoint.attempts
-        ].join(':'));
-      }
-      return parts.join('|');
-    }
-
     function renderGuidedPanel(focusHeading) {
       if (!guided || !guided.panel) return;
-      var engine = guided.engine;
-      var active = guidedActiveIndex();
-      // Nothing is open: the panel has no content to update, so timeline-only
-      // changes (scrubbing, motion) neither redraw it nor build a snapshot.
-      if (!focusHeading && active === null && guided.lastActive === null) {
-        return;
-      }
-      var signature = guidedSignature(engine);
-      if (!focusHeading && signature === guided.lastSignature) return;
-      var panelHadFocus = !!closestSafe(doc.activeElement, '[data-guided-panel]');
-      guided.lastSignature = signature;
-      guided.lastActive = active;
-      guided.panel.render(engine, !!focusHeading);
-      // Closing the panel must not strand focus on a removed control.
-      if (active === null && panelHadFocus && typeof root.focus === 'function') {
-        try { root.focus({ preventScroll: true }); } catch (err) {
-          try { root.focus(); } catch (err2) {}
-        }
-      }
+      // The panel owns its render diff: it skips a closed panel without
+      // reading the checkpoint snapshot, and preserves DOM and focus for
+      // unchanged content. The player never caches a second copy.
+      guided.panel.render(guided.engine, !!focusHeading);
     }
 
     function closeGuidedInteraction() {

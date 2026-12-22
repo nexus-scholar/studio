@@ -76,6 +76,7 @@ test('initial getters expose a paused, empty experience', () => {
     assert.equal(snapshot.response, null);
     assert.equal(snapshot.correct, null);
     assert.equal(snapshot.attempts, 0);
+    assert.equal(snapshot.revealed, false);
   }
 });
 
@@ -92,12 +93,14 @@ test('checkpoint snapshots are defensive copies', () => {
   assert.equal(first[0].explain, 'because');
 
   first[0].status = 'complete';
+  first[0].revealed = true;
   first[0].options.push('extra');
   first.push({ at: 99 });
 
   const second = engine.checkpoints;
   assert.equal(second.length, 1);
   assert.equal(second[0].status, 'pending');
+  assert.equal(second[0].revealed, false);
   assert.deepEqual(second[0].options, ['wrong', 'right', 'other']);
   assert.notEqual(engine.checkpoints, engine.checkpoints);
 });
@@ -389,6 +392,7 @@ test('presenter reveal resolves without fabricating a response', () => {
   engine.reveal();
   let snapshot = engine.checkpoints[0];
   assert.equal(snapshot.status, 'resolved');
+  assert.equal(snapshot.revealed, true);
   assert.equal(snapshot.response, null);
   assert.equal(snapshot.correct, null);
   assert.equal(snapshot.attempts, 0);
@@ -396,6 +400,7 @@ test('presenter reveal resolves without fabricating a response', () => {
   engine.continue();
   assert.equal(engine.active, null);
   assert.equal(engine.checkpoints[0].status, 'complete');
+  assert.equal(engine.checkpoints[0].revealed, true);
   assert.equal(engine.playing, true);
 
   const selfPaced = make([response(2)]);
@@ -403,6 +408,7 @@ test('presenter reveal resolves without fabricating a response', () => {
   selfPaced.tick(5);
   selfPaced.reveal();
   assert.equal(selfPaced.checkpoints[0].status, 'open');
+  assert.equal(selfPaced.checkpoints[0].revealed, false);
   assert.equal(selfPaced.canContinue, false);
 });
 
@@ -414,6 +420,7 @@ test('reveal keeps a real wrong response and attempt count', () => {
   engine.reveal();
   const snapshot = engine.checkpoints[0];
   assert.equal(snapshot.status, 'resolved');
+  assert.equal(snapshot.revealed, true);
   assert.equal(snapshot.response, 0);
   assert.equal(snapshot.correct, false);
   assert.equal(snapshot.attempts, 1);
@@ -465,6 +472,12 @@ test('pacing switches pause in place and preserve responses', () => {
   engine.setPacing('presenterLed');
   engine.reveal();
   assert.equal(engine.checkpoints[0].status, 'resolved');
+  assert.equal(engine.checkpoints[0].revealed, true);
+  // The reveal is engine state, not a panel-local effect: it survives pacing.
+  engine.setPacing('selfPaced');
+  assert.equal(engine.checkpoints[0].revealed, true);
+  assert.equal(engine.checkpoints[0].response, 0);
+  assert.equal(engine.canContinue, true);
 });
 
 test('pause checkpoints can always be acknowledged', () => {
@@ -554,6 +567,8 @@ test('reset closes the panel, clears progress and pauses at zero', () => {
   engine.play();
   engine.tick(5);
   engine.submit(0);
+  engine.reveal();
+  assert.equal(engine.checkpoints[0].revealed, true);
 
   engine.reset();
   assert.equal(engine.time, 0);
@@ -563,6 +578,7 @@ test('reset closes the panel, clears progress and pauses at zero', () => {
   assert.equal(engine.checkpoints[0].response, null);
   assert.equal(engine.checkpoints[0].correct, null);
   assert.equal(engine.checkpoints[0].attempts, 0);
+  assert.equal(engine.checkpoints[0].revealed, false);
   // Pacing is a host setting, not progress.
   assert.equal(engine.pacing, 'presenterLed');
 
