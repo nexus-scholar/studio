@@ -649,16 +649,23 @@
         try { nav.remove(); } catch (err) {}
       }
 
-      if (!rootHadTabIndex && typeof root.removeAttribute === 'function') {
-        try { root.removeAttribute('tabindex'); } catch (err) {}
-      }
-
       if (instances && instances.get(root) === api) instances.delete(root);
 
+      // Restore focus before removing the tabindex we added: once it is gone
+      // the root is no longer focusable and focus would fall back to <body>.
       if (hadFocusInside && typeof root.focus === 'function') {
         try { root.focus({ preventScroll: true }); } catch (err) {
           try { root.focus(); } catch (err2) {}
         }
+      }
+
+      if (!rootHadTabIndex && typeof root.removeAttribute === 'function') {
+        try {
+          // Keep a focused root focusable (but out of the tab order); removing
+          // tabindex outright would blur it back to <body>.
+          if (hadFocusInside && typeof root.setAttribute === 'function') root.setAttribute('tabindex', '-1');
+          else root.removeAttribute('tabindex');
+        } catch (err) {}
       }
     }
 
