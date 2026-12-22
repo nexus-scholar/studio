@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const studioMjs = fileURLToPath(new URL('../studio.mjs', import.meta.url));
 
-const EXPECTED_FILES = [
+const BASE_FILES = [
   'studio/player/player.css',
   'studio/player/player.js',
   'AGENTS.md',
@@ -23,8 +23,22 @@ const EXPECTED_FILES = [
   '.opencode/skills/lesson-publisher/SKILL.md',
   '.opencode/skills/project-setup/SKILL.md',
   '.opencode/skills/story-planner/SKILL.md',
-  'studio/version.json',
 ];
+
+const GUIDED_FILES = [
+  'studio/player/guided.js',
+  'studio/player/guided-panel.js',
+  'studio/player/guided.css',
+];
+
+const EXPECTED_FILES = [...BASE_FILES, ...GUIDED_FILES, 'studio/version.json'];
+
+// The template ships these classic scripts on purpose.
+const PLAYER_SCRIPTS = new Set([
+  'studio/player/player.js',
+  'studio/player/guided.js',
+  'studio/player/guided-panel.js',
+]);
 
 // Markers of the source workspace / a specific identity that a fresh,
 // generic template must never copy in.
@@ -117,7 +131,7 @@ function assertTemplateProject(projectDir) {
     'fresh project must contain exactly the approved template files',
   );
   for (const relativePath of actual) {
-    if (relativePath === 'studio/player/player.js') continue;
+    if (PLAYER_SCRIPTS.has(relativePath)) continue;
     assert.doesNotMatch(
       relativePath,
       SCRIPT_FILE,
@@ -126,7 +140,12 @@ function assertTemplateProject(projectDir) {
   }
 
   const version = JSON.parse(readProjectFile(projectDir, 'studio/version.json'));
-  assert.equal(version.version, '0.2.0');
+  assert.equal(version.version, '0.3.0');
+  assert.deepEqual(
+    [...version.files].sort(),
+    [...BASE_FILES, ...GUIDED_FILES].sort(),
+    'version.json must list every generated file',
+  );
 }
 
 // No copied identity, private/absolute paths, and option substitutions
@@ -426,6 +445,42 @@ test('doctor fails for a nonexistent path and for an empty folder', (t) => {
       `doctor must fail for: ${target}\n${combined(result)}`,
     );
   }
+});
+
+test('doctor accepts a valid 0.2.0 manifest with the original file list', (t) => {
+  const root = makeTempRoot(t);
+  const parent = path.join(root, 'parent');
+  fs.mkdirSync(parent);
+  const projectDir = createOk(t, { name: 'Legacy-Project', parent, cwd: root });
+
+  for (const rel of GUIDED_FILES) {
+    fs.rmSync(path.join(projectDir, ...rel.split('/')));
+  }
+  fs.writeFileSync(
+    path.join(projectDir, 'studio', 'version.json'),
+    `${JSON.stringify({ version: '0.2.0', files: BASE_FILES }, null, 2)}\n`,
+  );
+
+  assertDoctorOk(projectDir);
+});
+
+test('doctor rejects a broken 0.3.0 manifest merely relabelled as 0.2.0', (t) => {
+  const root = makeTempRoot(t);
+  const parent = path.join(root, 'parent');
+  fs.mkdirSync(parent);
+  const projectDir = createOk(t, { name: 'Relabelled-Project', parent, cwd: root });
+  const versionPath = path.join(projectDir, 'studio', 'version.json');
+  const manifest = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
+
+  manifest.files = manifest.files.filter((rel) => rel !== 'studio/player/guided.css');
+  fs.writeFileSync(versionPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const broken = run(['doctor', projectDir], { cwd: root });
+  assert.notEqual(broken.status, 0, 'a 0.3.0 manifest missing guided.css must fail');
+
+  manifest.version = '0.2.0';
+  fs.writeFileSync(versionPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const relabelled = run(['doctor', projectDir], { cwd: root });
+  assert.notEqual(relabelled.status, 0, 'changing only the version must not make it pass');
 });
 
 // ---------------------------------------------------------------- conflicts

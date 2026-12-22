@@ -22,7 +22,7 @@ docs/STATE.md          restart point and production status
 assets/                your supplied material and finished art (created empty)
 content/               briefs, scripts, scenes and drafts (created empty)
 studio/version.json    scaffold metadata (created by the setup CLI)
-studio/player/         optional interactive and animation controls
+studio/player/         optional player, guided checkpoint panel and animation controls
 ```
 
 Put original files in `assets/` and working documents in `content/`. Keep originals unchanged.
@@ -40,7 +40,7 @@ Keep confidential media in `private/` and machine-specific paths in `.local/`. B
 - Only supplied or approved material is used. Nothing is imported from another project.
 - Nothing is generated, recorded, uploaded or published without explicit permission.
 - Everything works from local files. No accounts, dependencies or internet connection are needed to start.
-- For a browser preview, load `studio/player/player.css` and `studio/player/player.js` relative to your HTML. Call `Studio.mount(root, scene, {mode: 'interactive'})` for direct exploration or use `mode: 'animation'` with `scene.duration` in seconds and `scene.draw(seconds, {reducedMotion})`. Give the root a size and `position: relative`. Keep the artwork full size beneath the controls.
+- For a browser preview, load the styles `studio/player/player.css` then `studio/player/guided.css`, and the scripts in this order: `studio/player/guided.js`, `studio/player/guided-panel.js`, `studio/player/player.js` (all relative to your HTML). The guided scripts are only needed for guided checkpoints. Call `Studio.mount(root, scene, {mode: 'interactive'})` for direct exploration or use `mode: 'animation'` with `scene.duration` in seconds and `scene.draw(seconds, {reducedMotion})`. Give the root a size and `position: relative`. Keep the artwork full size beneath the controls.
 - Update `docs/STATE.md` before stopping so the next session knows where to continue.
 
 ## When something is missing
