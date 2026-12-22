@@ -41,6 +41,8 @@ async function check(mode, width, height, touch) {
       assert(!await page.evaluate(() => player.playing));
       // Stage shortcuts seek in 5s steps and clamp at both ends.
       await page.locator('#stage').focus();
+      await page.keyboard.press('Home');
+      assert.equal(await page.evaluate(() => player.time), 0);
       await page.keyboard.press('ArrowRight');
       assert.equal(await page.evaluate(() => player.time), 5);
       await page.keyboard.press('End');
