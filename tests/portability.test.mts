@@ -3,27 +3,50 @@
 // different path, and — when Playwright is available — run through the
 // copied local player offline in both modes with minimal synthetic scenes.
 //
-// Run with: node --test tests/portability.test.mjs
+// Run with: node --test tests/portability.test.mts
 // For browser checks set STUDIO_PLAYWRIGHT to an absolute Playwright module
 // path (a package directory or its entry file) and, optionally,
 // STUDIO_BROWSER to a Chromium channel name. No path is hardcoded here;
 // without Playwright or a browser the browser test is skipped. Set
 // STUDIO_REQUIRE_BROWSER=1 (as CI does) to fail instead of skip when the
 // browser test cannot run.
-import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { PROJECT_FILES } from './workspace-manifest.mjs';
+import { test, type TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import type { Browser } from 'playwright-core';
+import { PROJECT_FILES } from './workspace-manifest.mts';
+import {
+  assertDoctorOk,
+  combined,
+  makeTempRoot,
+  readProjectFile,
+  repoRoot,
+  runStudio,
+} from './cli-harness.mts';
+import {
+  errorMessage,
+  launchChromium,
+  loadPlaywright,
+} from './browser-harness.mts';
 
-const studioMjs = fileURLToPath(new URL('../studio.mjs', import.meta.url));
-const repoRoot = path.dirname(studioMjs);
+interface CaseDefinition {
+  id: string;
+  name: string;
+  args: string[];
+  expect: {
+    title: string;
+    language: string;
+    audience: string;
+    subject: string;
+  };
+  lang: string;
+  dir: 'ltr' | 'rtl';
+  labels: Record<'play' | 'pause' | 'reset' | 'fullscreen', string>;
+}
 
-const CASES = [
+const CASES: readonly CaseDefinition[] = [
   {
     id: 'blank',
     name: 'Blank Project',
@@ -78,28 +101,7 @@ const CASES = [
   },
 ];
 
-function run(args, cwd) {
-  try {
-    const stdout = execFileSync(process.execPath, [studioMjs, ...args], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    return { status: 0, stdout: stdout ?? '', stderr: '' };
-  } catch (err) {
-    return {
-      status: typeof err.status === 'number' ? err.status : 1,
-      stdout: String(err.stdout ?? ''),
-      stderr: String(err.stderr ?? err.message ?? ''),
-    };
-  }
-}
-
-function combined(result) {
-  return `${result.stdout}\n${result.stderr}`;
-}
-
-function isSameOrInside(root, candidate) {
+function isSameOrInside(root: string, candidate: string): boolean {
   let r = path.resolve(root);
   let c = path.resolve(candidate);
   if (process.platform === 'win32') {
@@ -109,38 +111,34 @@ function isSameOrInside(root, candidate) {
   return c === r || c.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
 }
 
-function assertOutsideRepo(target) {
+function assertOutsideRepo(target: string): void {
   assert.ok(
     !isSameOrInside(repoRoot, target),
     `generated project must be outside the Studio repository: ${target}`,
   );
 }
 
-function readRel(root, rel) {
-  return fs.readFileSync(path.join(root, ...rel.split('/')), 'utf8');
-}
-
-function assertDoctorOk(projectDir, cwd) {
-  const result = run(['doctor', projectDir], cwd ?? projectDir);
-  assert.equal(result.status, 0, `doctor failed for ${projectDir}:\n${combined(result)}`);
-}
-
 // Create a workspace in a temp folder outside the repo, verify it, then
 // rename it under a different parent/name and verify it again.
-function generateAndRelocate(t, def) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), `studio-portability-${def.id}-`));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+function generateAndRelocate(
+  t: TestContext,
+  def: CaseDefinition,
+): { root: string; relocated: string } {
+  const root = makeTempRoot(t, `studio-portability-${def.id}-`);
 
   const originParent = path.join(root, 'origin');
   fs.mkdirSync(originParent);
   assertOutsideRepo(originParent);
 
-  const created = run(['create', def.name, '--parent', originParent, ...def.args], root);
+  const created = runStudio(
+    ['create', def.name, '--parent', originParent, ...def.args],
+    { cwd: root },
+  );
   assert.equal(created.status, 0, `create ${def.id} failed:\n${combined(created)}`);
 
   const original = path.join(originParent, def.name);
   assert.ok(fs.statSync(original).isDirectory(), `expected generated folder: ${original}`);
-  assertDoctorOk(original, root);
+  assertDoctorOk(original, { cwd: root });
 
   const relocatedParent = path.join(root, 'relocated elsewhere', def.id);
   fs.mkdirSync(relocatedParent, { recursive: true });
@@ -156,21 +154,39 @@ function generateAndRelocate(t, def) {
     );
   }
 
-  const projectMd = readRel(relocated, 'PROJECT.md');
+  const projectMd = readProjectFile(relocated, 'PROJECT.md');
   for (const value of Object.values(def.expect)) {
-    assert.ok(projectMd.includes(value), `${def.id}: PROJECT.md must contain ${JSON.stringify(value)}`);
+    assert.ok(
+      projectMd.includes(value),
+      `${def.id}: PROJECT.md must contain ${JSON.stringify(value)}`,
+    );
   }
-  assert.doesNotMatch(projectMd, /\{\{(title|language|audience|subject)\}\}/, `${def.id}: unresolved placeholder`);
+  assert.doesNotMatch(
+    projectMd,
+    /\{\{(title|language|audience|subject)\}\}/,
+    `${def.id}: unresolved placeholder`,
+  );
 
   // Nothing copied may embed the creating (origin) location or this repo,
   // and the copied player must be byte-identical to the template player.
   for (const rel of PROJECT_FILES) {
-    const content = readRel(relocated, rel);
+    const content = readProjectFile(relocated, rel);
     for (const forbidden of [originParent, original, repoRoot]) {
-      assert.ok(!content.includes(forbidden), `${def.id}: ${rel} must not embed ${forbidden}`);
+      assert.ok(
+        !content.includes(forbidden),
+        `${def.id}: ${rel} must not embed ${forbidden}`,
+      );
     }
-    assert.doesNotMatch(content, /(^|[^A-Za-z0-9])[A-Za-z]:[\\/]/, `${def.id}: ${rel} has an absolute Windows path`);
-    assert.doesNotMatch(content, /https?:\/\//i, `${def.id}: ${rel} references a remote URL`);
+    assert.doesNotMatch(
+      content,
+      /(^|[^A-Za-z0-9])[A-Za-z]:[\\/]/,
+      `${def.id}: ${rel} has an absolute Windows path`,
+    );
+    assert.doesNotMatch(
+      content,
+      /https?:\/\//i,
+      `${def.id}: ${rel} references a remote URL`,
+    );
   }
   for (const rel of PROJECT_FILES.filter((file) => file.startsWith('studio/player/'))) {
     const template = fs.readFileSync(path.join(repoRoot, 'template', ...rel.split('/')));
@@ -178,8 +194,8 @@ function generateAndRelocate(t, def) {
     assert.ok(template.equals(copied), `${def.id}: relocated ${rel} must match the template copy`);
   }
 
-  assertDoctorOk(relocated, root);
-  assertDoctorOk(relocated, relocated);
+  assertDoctorOk(relocated, { cwd: root });
+  assertDoctorOk(relocated, { cwd: relocated });
   return { root, relocated };
 }
 
@@ -191,54 +207,7 @@ for (const def of CASES) {
 
 // ------------------------------------------------------------------ player
 
-async function loadPlaywright() {
-  const spec = process.env.STUDIO_PLAYWRIGHT?.trim();
-  const requireFn = createRequire(import.meta.url);
-  const attempts = [];
-  if (spec) {
-    attempts.push(() => requireFn(spec));
-    attempts.push(async () => {
-      const mod = await import(path.isAbsolute(spec) ? pathToFileURL(spec).href : spec);
-      return mod.default ?? mod;
-    });
-    if (path.isAbsolute(spec)) {
-      attempts.push(async () => {
-        const mod = await import(pathToFileURL(path.join(spec, 'index.mjs')).href);
-        return mod.default ?? mod;
-      });
-    }
-  } else {
-    attempts.push(() => requireFn('playwright'));
-    attempts.push(async () => {
-      const mod = await import('playwright');
-      return mod.default ?? mod;
-    });
-  }
-  for (const attempt of attempts) {
-    try {
-      const mod = await attempt();
-      if (mod?.chromium) return mod;
-    } catch {
-      // Try the next resolution strategy.
-    }
-  }
-  return null;
-}
-
-async function launchChromium(chromium) {
-  if (process.env.STUDIO_BROWSER) return chromium.launch({ channel: process.env.STUDIO_BROWSER });
-  try {
-    return await chromium.launch({ channel: 'chrome' });
-  } catch (first) {
-    try {
-      return await chromium.launch();
-    } catch {
-      throw first;
-    }
-  }
-}
-
-function animationHtml(def) {
+function animationHtml(def: CaseDefinition): string {
   return `<!doctype html>
 <html lang="${def.lang}" dir="${def.dir}">
 <head>
@@ -274,7 +243,7 @@ window.player = Studio.mount(document.querySelector('#stage'), {
 `;
 }
 
-function interactiveHtml(def) {
+function interactiveHtml(def: CaseDefinition): string {
   return `<!doctype html>
 <html lang="${def.lang}" dir="${def.dir}">
 <head>
@@ -311,7 +280,7 @@ const PLAYER_SCRIPTS = [
 ];
 const PLAYER_STYLES = ['studio/player/player.css', 'studio/player/guided.css'];
 
-function assertSyntheticLocal(relocated, file) {
+function assertSyntheticLocal(relocated: string, file: string): void {
   const html = fs.readFileSync(path.join(relocated, file), 'utf8');
   assert.doesNotMatch(html, /https?:\/\//i, `${file} must not reference a remote URL`);
   for (const rel of PLAYER_SCRIPTS) {
@@ -322,22 +291,39 @@ function assertSyntheticLocal(relocated, file) {
   }
 }
 
-async function checkAnimation(browser, relocated, def) {
+async function checkAnimation(
+  browser: Browser,
+  relocated: string,
+  def: CaseDefinition,
+): Promise<void> {
   const file = 'scene-animation.html';
   assertSyntheticLocal(relocated, file);
-  const context = await browser.newContext({ offline: true, viewport: { width: 800, height: 450 } });
+  const context = await browser.newContext({
+    offline: true,
+    viewport: { width: 800, height: 450 },
+  });
   const page = await context.newPage();
-  const errors = [];
-  const requests = [];
+  const errors: string[] = [];
+  const requests: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => requests.push(request.url()));
   try {
     await page.goto(pathToFileURL(path.join(relocated, file)).href);
-    await page.waitForFunction(() => window.player && window.Studio && window.StudioGuided && window.StudioGuidedPanel);
+    await page.waitForFunction(
+      () =>
+        window.player &&
+        window.Studio &&
+        window.StudioGuided &&
+        window.StudioGuidedPanel,
+    );
     const nav = page.locator('nav[data-mode="animation"]');
     assert.ok(await nav.isVisible(), `${def.id} animation: controls must be visible`);
     for (const action of ['play', 'seek', 'motion', 'reset', 'fullscreen']) {
-      assert.equal(await page.locator(`[data-action="${action}"]`).count(), 1, `${def.id} animation: ${action} control`);
+      assert.equal(
+        await page.locator(`[data-action="${action}"]`).count(),
+        1,
+        `${def.id} animation: ${action} control`,
+      );
     }
     assert.equal(
       await page.locator('[data-action="play"]').getAttribute('aria-label'),
@@ -345,13 +331,15 @@ async function checkAnimation(browser, relocated, def) {
       `${def.id} animation: localised play label`,
     );
     const sought = await page.evaluate(() => {
-      const before = document.querySelector('canvas').toDataURL();
+      const canvas = document.querySelector('canvas');
+      if (!(canvas instanceof HTMLCanvasElement)) throw new Error('canvas is missing');
+      const before = canvas.toDataURL();
       player.seek(2);
       return {
         time: player.time,
-        draws: window.__draws.map((d) => d[0]),
-        changed: before !== document.querySelector('canvas').toDataURL(),
-        text: document.querySelector('#t').textContent,
+        draws: window.__draws.map((draw) => draw[0]),
+        changed: before !== canvas.toDataURL(),
+        text: document.querySelector('#t')?.textContent ?? '',
       };
     });
     assert.equal(sought.time, 2);
@@ -369,31 +357,55 @@ async function checkAnimation(browser, relocated, def) {
 
     assert.deepEqual(errors, [], `${def.id} animation: page errors`);
     assert.ok(requests.length > 0, `${def.id} animation: local requests expected`);
-    assert.ok(requests.every((url) => url.startsWith('file:')), `${def.id} animation: only file requests in offline context: ${requests.join(', ')}`);
+    assert.ok(
+      requests.every((url) => url.startsWith('file:')),
+      `${def.id} animation: only file requests in offline context: ${requests.join(', ')}`,
+    );
   } finally {
     await context.close();
   }
 }
 
-async function checkInteractive(browser, relocated, def) {
+async function checkInteractive(
+  browser: Browser,
+  relocated: string,
+  def: CaseDefinition,
+): Promise<void> {
   const file = 'scene-interactive.html';
   assertSyntheticLocal(relocated, file);
-  const context = await browser.newContext({ offline: true, viewport: { width: 800, height: 450 } });
+  const context = await browser.newContext({
+    offline: true,
+    viewport: { width: 800, height: 450 },
+  });
   const page = await context.newPage();
-  const errors = [];
-  const requests = [];
+  const errors: string[] = [];
+  const requests: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('request', (request) => requests.push(request.url()));
   try {
     await page.goto(pathToFileURL(path.join(relocated, file)).href);
-    await page.waitForFunction(() => window.player && window.Studio && window.StudioGuided && window.StudioGuidedPanel);
+    await page.waitForFunction(
+      () =>
+        window.player &&
+        window.Studio &&
+        window.StudioGuided &&
+        window.StudioGuidedPanel,
+    );
     const nav = page.locator('nav[data-mode="interactive"]');
     assert.ok(await nav.isVisible(), `${def.id} interactive: controls must be visible`);
     for (const action of ['reset', 'fullscreen']) {
-      assert.equal(await page.locator(`[data-action="${action}"]`).count(), 1, `${def.id} interactive: ${action} control`);
+      assert.equal(
+        await page.locator(`[data-action="${action}"]`).count(),
+        1,
+        `${def.id} interactive: ${action} control`,
+      );
     }
     for (const action of ['play', 'seek', 'motion']) {
-      assert.equal(await page.locator(`[data-action="${action}"]`).count(), 0, `${def.id} interactive: no ${action} control`);
+      assert.equal(
+        await page.locator(`[data-action="${action}"]`).count(),
+        0,
+        `${def.id} interactive: no ${action} control`,
+      );
     }
     assert.equal(
       await page.locator('[data-action="reset"]').getAttribute('aria-label'),
@@ -403,13 +415,16 @@ async function checkInteractive(browser, relocated, def) {
 
     const point = page.locator('#point');
     const home = await point.boundingBox();
+    assert.ok(home);
     await point.click();
     const moved = await point.boundingBox();
+    assert.ok(moved);
     assert.ok(moved.x > home.x + 10, `${def.id} interactive: scene element must move on click`);
     assert.ok(await page.evaluate(() => window.__scene.pos > 0), `${def.id} interactive: scene state moved`);
 
     await page.locator('[data-action="reset"]').click();
     const restored = await point.boundingBox();
+    assert.ok(restored);
     assert.equal(restored.x, home.x, `${def.id} interactive: reset restores scene position`);
     assert.equal(restored.y, home.y, `${def.id} interactive: reset restores scene vertical position`);
     const scene = await page.evaluate(() => window.__scene);
@@ -417,7 +432,10 @@ async function checkInteractive(browser, relocated, def) {
 
     assert.deepEqual(errors, [], `${def.id} interactive: page errors`);
     assert.ok(requests.length > 0, `${def.id} interactive: local requests expected`);
-    assert.ok(requests.every((url) => url.startsWith('file:')), `${def.id} interactive: only file requests in offline context: ${requests.join(', ')}`);
+    assert.ok(
+      requests.every((url) => url.startsWith('file:')),
+      `${def.id} interactive: only file requests in offline context: ${requests.join(', ')}`,
+    );
   } finally {
     await context.close();
   }
@@ -425,22 +443,20 @@ async function checkInteractive(browser, relocated, def) {
 
 test('relocated player works offline in animation and interactive modes', async (t) => {
   const requireBrowser = /^(1|true)$/i.test(process.env.STUDIO_REQUIRE_BROWSER ?? '');
-  const unavailable = (reason) => {
+  const unavailable = (reason: string): void => {
     if (requireBrowser) assert.fail(reason);
     t.skip(reason);
   };
   const playwright = await loadPlaywright();
-  if (!playwright?.chromium) {
+  if (!playwright) {
     unavailable('Playwright unavailable: set STUDIO_PLAYWRIGHT to an absolute Playwright module path');
     return;
   }
-  let browser;
-  try {
-    browser = await launchChromium(playwright.chromium);
-  } catch (error) {
-    unavailable(`No Chromium/Chrome available for Playwright: ${String(error?.message ?? error).split('\n')[0]}`);
-    return;
-  }
+  const browser = await launchChromium(playwright.chromium).catch((error: unknown) => {
+    unavailable(`No Chromium/Chrome available for Playwright: ${errorMessage(error).split('\n')[0]}`);
+    return null;
+  });
+  if (!browser) return;
   try {
     for (const def of CASES) {
       const { relocated } = generateAndRelocate(t, def);
