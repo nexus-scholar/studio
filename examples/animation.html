@@ -14,8 +14,10 @@
 <body>
 <main id="stage"><canvas aria-label="Animated geometric shapes"></canvas></main>
 <script src="../template/studio/player/player.js"></script>
+<script src="./motion.js"></script>
 <script>
 (() => {
+  const { clamp, lerp, progress } = window.StudioMotion;
   const stage = document.querySelector('#stage'), canvas = stage.querySelector('canvas');
   const ctx = canvas.getContext('2d'), phases = ['Origin', 'Rotation', 'Expansion', 'Return'];
   let W = 0, H = 0;
@@ -38,9 +40,9 @@
     resize(width, height) { applySize(width, height); },
     draw(seconds, { reducedMotion }) {
       if (!W || !H) applySize(stage.clientWidth || innerWidth, stage.clientHeight || innerHeight);
-      const t = reducedMotion ? Math.min(12, Math.floor(seconds / 3) * 3) : seconds; // stepped poses if reduced
-      const cx = W / 2, cy = H / 2, u = Math.min(W, H), p = t / 12, angle = t * 0.55;
-      const expand = 0.78 + 0.34 * (1 - Math.cos(p * Math.PI * 2)) / 2;
+      const t = reducedMotion ? clamp(Math.floor(seconds / 3) * 3, 0, 12) : seconds; // stepped poses if reduced
+      const cx = W / 2, cy = H / 2, u = Math.min(W, H), p = progress(t, 0, 12), angle = t * 0.55;
+      const expand = lerp(0.78, 1.12, (1 - Math.cos(p * Math.PI * 2)) / 2);
       ctx.fillStyle = `hsl(${228 + 14 * Math.sin(p * Math.PI * 2)}, 48%, 10%)`; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = 'rgba(255,255,255,.09)';
       for (let x = 24; x < W; x += 44) for (let y = 24; y < H; y += 44) ctx.fillRect(x, y, 2, 2);
@@ -67,7 +69,7 @@
       ctx.textAlign = 'left'; ctx.fillStyle = '#e5e7eb';
       ctx.font = `600 ${Math.max(14, u * 0.028)}px system-ui, sans-serif`; ctx.fillText('GEOMETRY IN MOTION', 24, 38);
       ctx.fillStyle = 'rgba(229,231,235,.72)'; ctx.font = `${Math.max(12, u * 0.020)}px system-ui, sans-serif`;
-      ctx.fillText(`${phases[Math.min(3, Math.floor(t / 3))]} · ${t.toFixed(1)}s / 12s`, 24, 62);
+      ctx.fillText(`${phases[clamp(Math.floor(t / 3), 0, 3)]} · ${t.toFixed(1)}s / 12s`, 24, 62);
     }
   }, { mode: 'animation' });
 })();
