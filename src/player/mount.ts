@@ -63,18 +63,10 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
 
   const labels = resolveLabels(opts.labels ?? opts.label);
 
-  // Re-mounting the same root replaces its previous player cleanly.
-  destroyPreviousInstance(root);
-
-  let motionMode: MotionMode = 'auto';
-  let requestedMotion: unknown = opts.motion ?? opts.motionMode ?? opts.reducedMotionMode;
-  if (typeof opts.reducedMotion === 'boolean') {
-    requestedMotion = opts.reducedMotion ? 'reduced' : 'smooth';
-  }
-  if (isMotionMode(requestedMotion)) motionMode = requestedMotion;
-
   // Guided experiences are an animation-only extension. Without the
   // `guided` option every line below behaves exactly like the 0.2 player.
+  // Validate/create before tearing down a working previous player or mutating
+  // the stage so an invalid config leaves the existing mount operational.
   let guidedEngine: GuidedEngine | null = null;
   if (opts.guided !== undefined && opts.guided !== null) {
     if (mode !== 'animation') {
@@ -86,6 +78,16 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     }
     guidedEngine = guidedNamespace.create(opts.guided, sceneDuration(scene));
   }
+
+  // Re-mounting the same root replaces its previous player cleanly.
+  destroyPreviousInstance(root);
+
+  let motionMode: MotionMode = 'auto';
+  let requestedMotion: unknown = opts.motion ?? opts.motionMode ?? opts.reducedMotionMode;
+  if (typeof opts.reducedMotion === 'boolean') {
+    requestedMotion = opts.reducedMotion ? 'reduced' : 'smooth';
+  }
+  if (isMotionMode(requestedMotion)) motionMode = requestedMotion;
 
   let destroyed = false;
   let playing = false;

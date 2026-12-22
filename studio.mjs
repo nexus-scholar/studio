@@ -183,10 +183,11 @@ var GUIDED_FILES = [
   "studio/player/guided-panel.js",
   "studio/player/guided.css"
 ];
-var TEMPLATE_FILES = [...LEGACY_FILES, ...GUIDED_FILES];
+var GUIDED_SNAPSHOT_FILES = [...LEGACY_FILES, ...GUIDED_FILES];
+var TEMPLATE_FILES = [...GUIDED_SNAPSHOT_FILES];
 var SNAPSHOTS = /* @__PURE__ */ new Map([
   [VERSION, TEMPLATE_FILES],
-  [GUIDED_VERSION, TEMPLATE_FILES],
+  [GUIDED_VERSION, GUIDED_SNAPSHOT_FILES],
   [LEGACY_VERSION, LEGACY_FILES]
 ]);
 function sameFileSet(files, expected) {

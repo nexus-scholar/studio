@@ -346,11 +346,132 @@ async function checkStaleInteraction(): Promise<void> {
   }
 }
 
+async function checkInvalidGuidedRemount(): Promise<void> {
+  const { page, errors } = await open({ width: 1280, height: 720 });
+  try {
+    await seek(page, 2);
+    await panelOf(page).waitFor();
+    const message = await page.evaluate(() => {
+      const stage = document.querySelector('#stage');
+      if (!stage) throw new Error('#stage is missing');
+      try {
+        Studio.mount(
+          stage,
+          { duration: 10, draw() {} },
+          { mode: 'animation', guided: { checkpoints: 'bad' as unknown as unknown[] } },
+        );
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    });
+    assert.match(message ?? '', /checkpoints/i);
+    // Previous player is still operational.
+    assert.equal(await page.locator('nav').count(), 1);
+    assert.equal(await panelOf(page).getAttribute('data-open'), 'true');
+    assert.equal(await time(page), 2);
+    await action(page, 'continue').click();
+    assert.equal(await panelOf(page).getAttribute('data-open'), 'false');
+
+    assert.deepEqual(errors, []);
+    console.log('Passed: invalid guided remount leaves previous player operational');
+  } catch (error) {
+    await bestEffortScreenshot(page, output, 'invalid-remount-failure');
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkIframePanel(): Promise<void> {
+  const { page, errors } = await open({ width: 1280, height: 720 });
+  try {
+    await page.evaluate(() => {
+      const iframe = document.createElement('iframe');
+      iframe.id = 'child';
+      iframe.style.cssText =
+        'position:fixed;left:0;top:0;width:800px;height:600px;border:0;z-index:1000;background:#fff;';
+      document.body.appendChild(iframe);
+      const child = iframe.contentDocument;
+      if (!child) throw new Error('no iframe document');
+      child.body.innerHTML = '<main id="iframe-stage" style="width:800px;height:600px"></main>';
+      const stage = child.getElementById('iframe-stage');
+      if (!stage) throw new Error('missing iframe stage');
+      const player = Studio.mount(
+        stage,
+        {
+          duration: 10,
+          draw() {},
+          beginInteraction() {},
+        },
+        {
+          mode: 'animation',
+          guided: {
+            checkpoints: [
+              { at: 2, kind: 'pause', prompt: 'Pause here' },
+              {
+                at: 4,
+                kind: 'response',
+                prompt: 'Pick one',
+                options: ['A', 'B'],
+                expectedIndex: 1,
+              },
+            ],
+          },
+        },
+      );
+      window.iframePlayer = player;
+    });
+
+    // Panel action (click) works across iframe realms.
+    await page.evaluate(() => window.iframePlayer.seek(2));
+    const frame = page.frameLocator('#child');
+    const panel = frame.locator('[data-guided-panel]');
+    await panel.waitFor();
+    await frame.locator('[data-guided-action="continue"]').click();
+    assert.equal(await page.evaluate(() => window.iframePlayer.time), 2);
+    assert.equal(await panel.getAttribute('data-open'), 'false');
+
+    // Seek to response checkpoint, select and submit (panel action).
+    await page.evaluate(() => window.iframePlayer.seek(4));
+    await panel.waitFor();
+    await frame.locator('[data-guided-option="1"]').check();
+    await frame.locator('[data-guided-action="submit"]').click();
+    assert.equal(await panel.getAttribute('data-open'), 'true');
+    assert.equal(await frame.locator('.guided-feedback').getAttribute('data-tone'), 'correct');
+
+    // Focus: after continue, focus should return to the iframe stage.
+    await frame.locator('[data-guided-action="continue"]').click();
+    const focusedId = await page.evaluate(() => {
+      const iframe = document.getElementById('child');
+      if (!(iframe instanceof HTMLIFrameElement)) return null;
+      return iframe.contentDocument?.activeElement?.id ?? null;
+    });
+    assert.equal(focusedId, 'iframe-stage');
+
+    // Keyboard works across iframe realms (focus is on iframe stage).
+    await page.keyboard.press('Home');
+    assert.equal(await page.evaluate(() => window.iframePlayer.time), 0);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(() => window.iframePlayer.time), 5);
+
+    assert.deepEqual(errors, []);
+    console.log('Passed: iframe keyboard, panel action and focus');
+  } catch (error) {
+    await bestEffortScreenshot(page, output, 'iframe-panel-failure');
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
 try {
   await checkGuidedPath();
   await checkPhone('portrait', { width: 390, height: 844 });
   await checkPhone('landscape', { width: 844, height: 390 });
   await checkStaleInteraction();
+  await checkInvalidGuidedRemount();
+  await checkIframePanel();
 } finally {
   await browser.close();
 }

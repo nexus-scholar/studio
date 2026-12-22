@@ -34,6 +34,29 @@ const instances: WeakMap<HTMLElement, GuidedPanel> | null =
   typeof WeakMap === 'function' ? new WeakMap() : null;
 let uid = 0;
 
+function isElement(value: unknown, doc: Document): value is Element {
+  if (!value || typeof value !== 'object') return false;
+  const view = doc.defaultView as (Window & typeof globalThis) | null | undefined;
+  const ElementCtor = view?.Element ?? (typeof Element !== 'undefined' ? Element : undefined);
+  if (typeof ElementCtor === 'function') return value instanceof ElementCtor;
+  return (value as Node).nodeType === 1 && typeof (value as Element).getAttribute === 'function';
+}
+
+function isHTMLButtonElement(value: unknown, doc: Document): value is HTMLButtonElement {
+  if (!isElement(value, doc)) return false;
+  const view = doc.defaultView as (Window & typeof globalThis) | null | undefined;
+  const ButtonCtor = view?.HTMLButtonElement ?? (typeof HTMLButtonElement !== 'undefined' ? HTMLButtonElement : undefined);
+  if (typeof ButtonCtor === 'function') return value instanceof ButtonCtor;
+  return (value as Element).tagName?.toUpperCase() === 'BUTTON';
+}
+
+function isKeyboardEvent(event: Event, doc: Document): event is KeyboardEvent {
+  const view = doc.defaultView as (Window & typeof globalThis) | null | undefined;
+  const KeyboardEventCtor = view?.KeyboardEvent;
+  if (typeof KeyboardEventCtor === 'function') return event instanceof KeyboardEventCtor;
+  return typeof (event as KeyboardEvent).key === 'string';
+}
+
 /** The checkpoint fields the panel reads, tolerant of partial snapshots. */
 interface CheckpointView {
   kind?: CheckpointKind;
@@ -266,9 +289,9 @@ function mount(
   function onActionsClick(event: MouseEvent): void {
     if (destroyed) return;
     const target = event.target;
-    if (!(target instanceof Element)) return;
+    if (!isElement(target, doc)) return;
     const button = closestSafe(target, '[data-guided-action]');
-    if (!(button instanceof HTMLButtonElement) || !view.actions.contains(button) || button.disabled) {
+    if (!isHTMLButtonElement(button, doc) || !view.actions.contains(button) || button.disabled) {
       return;
     }
     const action = button.getAttribute('data-guided-action');
@@ -302,6 +325,7 @@ function mount(
 
   function onPanelKeyDown(event: KeyboardEvent): void {
     if (destroyed || !event || event.defaultPrevented || event.isComposing) return;
+    if (!isKeyboardEvent(event, doc)) return;
     const key = event.key || '';
     if (!timelineKeys.includes(key)) return;
     // Keep timeline shortcuts on the root out of the panel, but leave the
@@ -309,7 +333,7 @@ function mount(
     event.stopPropagation();
     const target = event.target;
     const tag =
-      target instanceof Element && target.tagName ? String(target.tagName).toUpperCase() : '';
+      isElement(target, doc) && target.tagName ? String(target.tagName).toUpperCase() : '';
     const isControl =
       tag === 'INPUT' || tag === 'BUTTON' || tag === 'SELECT' || tag === 'TEXTAREA';
     if (!isControl) event.preventDefault();

@@ -15,7 +15,14 @@
     }
   }
   function isFocusable(element) {
-    return element instanceof HTMLElement || element instanceof SVGElement;
+    if (!element || element.nodeType !== 1) return false;
+    if (typeof element.focus !== "function") return false;
+    const view = element.ownerDocument?.defaultView;
+    const html = view?.HTMLElement ?? (typeof HTMLElement !== "undefined" ? HTMLElement : void 0);
+    const svg = view?.SVGElement ?? (typeof SVGElement !== "undefined" ? SVGElement : void 0);
+    if (typeof html === "function" && element instanceof html) return true;
+    if (typeof svg === "function" && element instanceof svg) return true;
+    return true;
   }
   function focusElement(element) {
     if (!isFocusable(element)) return;
@@ -272,6 +279,26 @@
   // src/guided/panel.ts
   var instances = typeof WeakMap === "function" ? /* @__PURE__ */ new WeakMap() : null;
   var uid = 0;
+  function isElement(value, doc) {
+    if (!value || typeof value !== "object") return false;
+    const view = doc.defaultView;
+    const ElementCtor = view?.Element ?? (typeof Element !== "undefined" ? Element : void 0);
+    if (typeof ElementCtor === "function") return value instanceof ElementCtor;
+    return value.nodeType === 1 && typeof value.getAttribute === "function";
+  }
+  function isHTMLButtonElement(value, doc) {
+    if (!isElement(value, doc)) return false;
+    const view = doc.defaultView;
+    const ButtonCtor = view?.HTMLButtonElement ?? (typeof HTMLButtonElement !== "undefined" ? HTMLButtonElement : void 0);
+    if (typeof ButtonCtor === "function") return value instanceof ButtonCtor;
+    return value.tagName?.toUpperCase() === "BUTTON";
+  }
+  function isKeyboardEvent(event, doc) {
+    const view = doc.defaultView;
+    const KeyboardEventCtor = view?.KeyboardEvent;
+    if (typeof KeyboardEventCtor === "function") return event instanceof KeyboardEventCtor;
+    return typeof event.key === "string";
+  }
   function toIndex(value) {
     let candidate = value;
     if (typeof candidate === "string" && candidate !== "") candidate = Number(candidate);
@@ -446,9 +473,9 @@
     function onActionsClick(event) {
       if (destroyed) return;
       const target = event.target;
-      if (!(target instanceof Element)) return;
+      if (!isElement(target, doc)) return;
       const button = closestSafe(target, "[data-guided-action]");
-      if (!(button instanceof HTMLButtonElement) || !view.actions.contains(button) || button.disabled) {
+      if (!isHTMLButtonElement(button, doc) || !view.actions.contains(button) || button.disabled) {
         return;
       }
       const action = button.getAttribute("data-guided-action");
@@ -478,11 +505,12 @@
     ];
     function onPanelKeyDown(event) {
       if (destroyed || !event || event.defaultPrevented || event.isComposing) return;
+      if (!isKeyboardEvent(event, doc)) return;
       const key = event.key || "";
       if (!timelineKeys.includes(key)) return;
       event.stopPropagation();
       const target = event.target;
-      const tag = target instanceof Element && target.tagName ? String(target.tagName).toUpperCase() : "";
+      const tag = isElement(target, doc) && target.tagName ? String(target.tagName).toUpperCase() : "";
       const isControl = tag === "INPUT" || tag === "BUTTON" || tag === "SELECT" || tag === "TEXTAREA";
       if (!isControl) event.preventDefault();
     }

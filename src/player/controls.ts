@@ -216,7 +216,12 @@ export function createControls(env: ControlEnvironment): Controls {
 
   function onFocusOut(event: Event): void {
     if (destroyed) return;
-    const next = event instanceof FocusEvent ? event.relatedTarget : null;
+    const view = doc.defaultView as (Window & typeof globalThis) | null | undefined;
+    const FocusEventCtor = view?.FocusEvent;
+    const next =
+      typeof FocusEventCtor === 'function'
+        ? (event instanceof FocusEventCtor ? event.relatedTarget : null)
+        : ('relatedTarget' in event ? (event as FocusEvent).relatedTarget : null);
     if (!next || !containsNode(nav, next)) restartHideTimer();
   }
 

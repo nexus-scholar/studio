@@ -71,6 +71,7 @@ declare global {
 
   interface Window {
     player: StudioPlayer;
+    iframePlayer: StudioPlayer;
     Studio: StudioStatic;
     // The guided sources own these two globals; keep the declarations here
     // identical to src/guided/types.ts so one program can merge both.

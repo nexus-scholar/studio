@@ -30,16 +30,21 @@ export const GUIDED_FILES: readonly string[] = [
   'studio/player/guided.css',
 ];
 
+// The frozen 0.3 guided snapshot. Doctor keeps accepting it, so this list
+// must not grow when the current template does.
+export const GUIDED_SNAPSHOT_FILES: readonly string[] = [...LEGACY_FILES, ...GUIDED_FILES];
+
 // The current allowlist copied by create. It is explicit on purpose: template/
 // is never walked recursively, so every generated file must be listed here.
-export const TEMPLATE_FILES: readonly string[] = [...LEGACY_FILES, ...GUIDED_FILES];
+// 0.4 adds no generated files over 0.3.
+export const TEMPLATE_FILES: readonly string[] = [...GUIDED_SNAPSHOT_FILES];
 
 // Manifests accepted by doctor, keyed by the version recorded in
 // studio/version.json. Older snapshots stay frozen when a release adds files,
 // and a release that only changes the CLI keeps the previous file set.
 export const SNAPSHOTS: ReadonlyMap<string, readonly string[]> = new Map([
   [VERSION, TEMPLATE_FILES],
-  [GUIDED_VERSION, TEMPLATE_FILES],
+  [GUIDED_VERSION, GUIDED_SNAPSHOT_FILES],
   [LEGACY_VERSION, LEGACY_FILES],
 ]);
 

@@ -3,6 +3,13 @@ import type { PlayerMode } from './types';
 
 const SEEK_STEP_SECONDS = 5;
 
+function isKeyboardEvent(event: Event, root: HTMLElement): event is KeyboardEvent {
+  const view = root.ownerDocument?.defaultView as (Window & typeof globalThis) | null | undefined;
+  const KeyboardEventCtor = view?.KeyboardEvent;
+  if (typeof KeyboardEventCtor === 'function') return event instanceof KeyboardEventCtor;
+  return typeof (event as KeyboardEvent).key === 'string';
+}
+
 export interface KeyboardHandlers {
   togglePlay(): void;
   seek(seconds: number): void;
@@ -36,7 +43,7 @@ export function bindKeyboard(
   handlers: KeyboardHandlers
 ): () => void {
   function onKeyDown(event: Event): void {
-    if (!(event instanceof KeyboardEvent)) return;
+    if (!isKeyboardEvent(event, root)) return;
     // The scene handled this key already (or an IME is composing): keep out.
     if (event.defaultPrevented || event.isComposing) return;
     const target = event.target;

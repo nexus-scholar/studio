@@ -336,7 +336,9 @@
     }
     function onFocusOut(event) {
       if (destroyed) return;
-      const next = event instanceof FocusEvent ? event.relatedTarget : null;
+      const view = doc.defaultView;
+      const FocusEventCtor = view?.FocusEvent;
+      const next = typeof FocusEventCtor === "function" ? event instanceof FocusEventCtor ? event.relatedTarget : null : "relatedTarget" in event ? event.relatedTarget : null;
       if (!next || !containsNode(nav, next)) restartHideTimer();
     }
     function revealOnPointer() {
@@ -653,6 +655,12 @@
 
   // src/player/keyboard.ts
   var SEEK_STEP_SECONDS = 5;
+  function isKeyboardEvent(event, root) {
+    const view = root.ownerDocument?.defaultView;
+    const KeyboardEventCtor = view?.KeyboardEvent;
+    if (typeof KeyboardEventCtor === "function") return event instanceof KeyboardEventCtor;
+    return typeof event.key === "string";
+  }
   function isInteractiveSceneTarget(target, root) {
     if (!target || target === root) return false;
     const element = target;
@@ -666,7 +674,7 @@
   }
   function bindKeyboard(root, nav, seekInput, mode, handlers) {
     function onKeyDown(event) {
-      if (!(event instanceof KeyboardEvent)) return;
+      if (!isKeyboardEvent(event, root)) return;
       if (event.defaultPrevented || event.isComposing) return;
       const target = event.target;
       const insideControls = containsNode(nav, target);
@@ -866,13 +874,6 @@
     }
     const doc = resolveDocument(root);
     const labels = resolveLabels(opts.labels ?? opts.label);
-    destroyPreviousInstance(root);
-    let motionMode = "auto";
-    let requestedMotion = opts.motion ?? opts.motionMode ?? opts.reducedMotionMode;
-    if (typeof opts.reducedMotion === "boolean") {
-      requestedMotion = opts.reducedMotion ? "reduced" : "smooth";
-    }
-    if (isMotionMode(requestedMotion)) motionMode = requestedMotion;
     let guidedEngine = null;
     if (opts.guided !== void 0 && opts.guided !== null) {
       if (mode !== "animation") {
@@ -884,6 +885,13 @@
       }
       guidedEngine = guidedNamespace.create(opts.guided, sceneDuration(scene));
     }
+    destroyPreviousInstance(root);
+    let motionMode = "auto";
+    let requestedMotion = opts.motion ?? opts.motionMode ?? opts.reducedMotionMode;
+    if (typeof opts.reducedMotion === "boolean") {
+      requestedMotion = opts.reducedMotion ? "reduced" : "smooth";
+    }
+    if (isMotionMode(requestedMotion)) motionMode = requestedMotion;
     let destroyed = false;
     let playing = false;
     let currentTime = 0;
