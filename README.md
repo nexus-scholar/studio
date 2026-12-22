@@ -15,7 +15,18 @@ node studio.mjs create optics --parent .. --subject Physics --audience "Secondar
 node studio.mjs doctor ../optics
 ```
 
-Open `../optics/PROJECT.md` to set the learning goal and visual direction. Record decisions and the next task in `docs/STATE.md`. The starter contains no sample lessons, media or rendering engine.
+Open `../optics/PROJECT.md` to set the learning goal and visual direction. Record decisions and the next task in `docs/STATE.md`.
+
+## Browser player
+
+Version 0.2 includes a local CSS and JavaScript player. The scene owns the drawing and learner input. The player adds controls over the artwork.
+
+Open either example directly in a browser:
+
+- [Canvas animation](examples/animation.html): seek through a 12-second sequence or switch between system, smooth and reduced motion.
+- [Interactive grid](examples/interactive.html): drag the point or move it with the arrow keys. The Arabic layout uses reset and fullscreen controls without a timeline.
+
+The examples stay in this repository. Generated projects receive only the player files in `studio/player/`. The 0.2 checker expects the new manifest; use the 0.1 CLI for older projects.
 
 ## CLI reference
 
@@ -35,6 +46,8 @@ Open `../optics/PROJECT.md` to set the learning goal and visual direction. Recor
 ## Development
 
 Run `node --test tests/create.test.mjs` from the repository root. The integration tests create disposable workspaces in the system temporary directory.
+
+For browser checks, run `node tests/player.mjs` with Chrome and Playwright installed. Set `STUDIO_PLAYWRIGHT` to an absolute Playwright module path if installed elsewhere. Screenshots go into a fresh directory under `build/`.
 
 The generator copies an explicit list of files from [`template/`](template/). When changing that list, update the manifest and the expected file set in the tests together.
 
