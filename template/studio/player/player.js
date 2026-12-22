@@ -5,14 +5,23 @@
  *   var player = window.Studio.mount(root, scene, {
  *     mode: 'animation',           // or 'interactive'
  *     motion: 'auto',              // 'auto' | 'smooth' | 'reduced' (animation only)
- *     labels: { play: 'Play' }     // optional English-default overrides
+ *     labels: { play: 'Play' },    // optional English-default overrides
+ *     guided: {                    // optional 0.3 guided experience
+ *       pacing: 'selfPaced',       // or 'presenterLed'
+ *       checkpoints: [{ at: 2, kind: 'pause', prompt: 'Look here.' }]
+ *     }
  *   });
+ *
+ * Guided experiences need guided.js (window.StudioGuided) and optionally
+ * guided-panel.js (window.StudioGuidedPanel), loaded before mount. The engine
+ * owns checkpoint progress; this player owns the clock, drawing and focus.
  *
  * Animation scene contract:
  *   scene.duration          seconds (positive, finite)
  *   scene.draw(seconds, { reducedMotion })   deterministic render at a time
  *   scene.reset()           optional
  *   scene.resize(w, h)      optional
+ *   scene.beginInteraction(checkpoint, done)  optional (guided; return cleanup)
  *
  * Interactive scene contract:
  *   scene.reset()           optional — the only lifecycle hook used for reset
@@ -153,6 +162,26 @@
       }
     } catch (err) {
       media = null;
+    }
+
+    // Guided experiences are an animation-only extension. Without the
+    // `guided` option every line below behaves exactly like the 0.2 player.
+    var guided = null;
+    if (options.guided !== undefined && options.guided !== null) {
+      if (mode !== 'animation') {
+        throw new TypeError('Studio.mount: guided experiences require animation mode');
+      }
+      if (!global.StudioGuided || typeof global.StudioGuided.create !== 'function') {
+        throw new TypeError('Studio.mount: guided experiences require StudioGuided (load guided.js first)');
+      }
+      var guidedEngine = global.StudioGuided.create(options.guided, sceneDuration(scene));
+      guided = {
+        engine: guidedEngine,
+        panel: null,
+        lastSignature: null,
+        lastActive: undefined,
+        interaction: null
+      };
     }
 
     var destroyed = false;
@@ -309,7 +338,166 @@
 
     function drawCurrent() {
       if (destroyed || mode !== 'animation') return;
+      // An open interaction owns the picture; the authored frame returns
+      // once it closes (syncGuided draws after cleanup).
+      if (guided && guided.interaction) return;
       scene.draw(currentTime, { reducedMotion: effectiveReducedMotion() });
+    }
+
+    function guidedActiveIndex() {
+      if (!guided) return null;
+      var active = guided.engine.active;
+      return active === undefined ? null : active;
+    }
+
+    function guidedSignature(engine) {
+      var parts = [
+        String(engine.active),
+        String(engine.pacing),
+        String(engine.playing),
+        String(engine.canContinue),
+        String(engine.time)
+      ];
+      var checkpoints = engine.checkpoints || [];
+      for (var i = 0; i < checkpoints.length; i++) {
+        var checkpoint = checkpoints[i] || {};
+        parts.push([
+          checkpoint.at,
+          checkpoint.kind,
+          checkpoint.status,
+          checkpoint.response,
+          checkpoint.correct,
+          checkpoint.attempts
+        ].join(':'));
+      }
+      return parts.join('|');
+    }
+
+    function renderGuidedPanel(focusHeading) {
+      if (!guided || !guided.panel) return;
+      var engine = guided.engine;
+      var active = guidedActiveIndex();
+      var signature = guidedSignature(engine);
+      if (!focusHeading && signature === guided.lastSignature) return;
+      // Nothing is open: the panel has no content to update, so timeline-only
+      // changes (scrubbing, motion) do not redraw it.
+      if (!focusHeading && active === null && guided.lastActive === null) {
+        guided.lastSignature = signature;
+        return;
+      }
+      var panelHadFocus = !!closestSafe(doc.activeElement, '[data-guided-panel]');
+      guided.lastSignature = signature;
+      guided.lastActive = active;
+      guided.panel.render(engine, !!focusHeading);
+      // Closing the panel must not strand focus on a removed control.
+      if (active === null && panelHadFocus && typeof root.focus === 'function') {
+        try { root.focus({ preventScroll: true }); } catch (err) {
+          try { root.focus(); } catch (err2) {}
+        }
+      }
+    }
+
+    function closeGuidedInteraction() {
+      if (!guided || !guided.interaction) return;
+      var record = guided.interaction;
+      guided.interaction = null;
+      if (record.cleaned) return;
+      record.cleaned = true;
+      if (typeof record.cleanup === 'function') {
+        try { record.cleanup(); } catch (err) {}
+      }
+    }
+
+    function syncGuidedInteraction() {
+      if (!guided) return;
+      var engine = guided.engine;
+      var active = guidedActiveIndex();
+      var record = guided.interaction;
+      // Each opening has its own lifetime: a different checkpoint closes it.
+      if (record && record.index !== active) {
+        closeGuidedInteraction();
+        record = null;
+      }
+      if (record || active === null) return;
+      var checkpoints = engine.checkpoints || [];
+      var checkpoint = checkpoints[active];
+      if (!checkpoint || checkpoint.kind !== 'interaction') return;
+      if (typeof scene.beginInteraction !== 'function') {
+        // Without the hook the prompt is an informational pause.
+        engine.complete();
+        return;
+      }
+      if (checkpoint.resetsSimulation === true && typeof scene.reset === 'function') {
+        scene.reset();
+      }
+      // Draw the authored frame before handing the picture to the scene.
+      drawCurrent();
+      record = { index: active, cleanup: null, cleaned: false };
+      guided.interaction = record;
+      var done = function () {
+        // done() from an earlier opening must never resolve a later one.
+        if (destroyed || !guided || guided.interaction !== record) return;
+        guided.engine.complete();
+        syncGuided();
+      };
+      var cleanup = scene.beginInteraction(checkpoint, done);
+      if (typeof cleanup === 'function') {
+        if (guided && guided.interaction === record) {
+          record.cleanup = cleanup;
+        } else if (!record.cleaned) {
+          // The interaction closed synchronously; still clean up exactly once.
+          record.cleaned = true;
+          try { cleanup(); } catch (err) {}
+        }
+      }
+    }
+
+    function syncGuided(focusHeading) {
+      if (!guided) return;
+      var engine = guided.engine;
+      var duration = sceneDuration(scene);
+      var value = Number(engine.time);
+      if (isFinite(value)) currentTime = clamp(value, 0, duration);
+      playing = !!engine.playing;
+      if (!playing) lastTimestamp = null;
+      syncGuidedInteraction();
+      drawCurrent();
+      updateUI();
+      showControls();
+      renderGuidedPanel(focusHeading);
+    }
+
+    function settleGuided(focusHeading) {
+      syncGuided(focusHeading);
+      if (destroyed) return;
+      if (playing) {
+        lastTimestamp = null;
+        scheduleFrame();
+      } else {
+        cancelFrame();
+      }
+    }
+
+    function dispatchGuided(action, value) {
+      if (destroyed || !guided) return;
+      var engine = guided.engine;
+      if (action === 'submit') engine.submit(value);
+      else if (action === 'reveal') engine.reveal();
+      else if (action === 'retry') {
+        engine.retry();
+        settleGuided(true);
+        return;
+      } else if (action === 'continue') engine.continue();
+      else return;
+      settleGuided();
+    }
+
+    function guidedAction(name, focusHeading) {
+      return function (value) {
+        if (destroyed || !guided) return;
+        guided.engine[name](value);
+        settleGuided(focusHeading);
+      };
     }
 
     function clearHideTimer() {
@@ -326,6 +514,8 @@
     function restartHideTimer() {
       clearHideTimer();
       if (destroyed || !playing || mode !== 'animation') return;
+      // Controls stay available while a guided checkpoint is open.
+      if (guided && guidedActiveIndex() !== null) return;
       if (controlsHaveFocus()) return;
       hideTimer = global.setTimeout(function () {
         hideTimer = null;
@@ -383,6 +573,16 @@
       // A long stall (hidden tab) must not make playback jump.
       if (delta > 1) delta = 1;
 
+      if (guided) {
+        // The guided engine owns crossings, ties and gating; it receives an
+        // absolute target and may stop short of it at a checkpoint.
+        var target = Math.min(currentTime + delta, sceneDuration(scene));
+        guided.engine.tick(target);
+        syncGuided();
+        if (playing && !destroyed) scheduleFrame();
+        return;
+      }
+
       var duration = sceneDuration(scene);
       currentTime += delta;
 
@@ -402,6 +602,11 @@
 
     function play() {
       if (destroyed || mode !== 'animation' || playing) return;
+      if (guided) {
+        guided.engine.play();
+        settleGuided();
+        return;
+      }
       var duration = sceneDuration(scene);
       if (duration > 0 && currentTime >= duration) currentTime = 0;
       playing = true;
@@ -413,6 +618,11 @@
 
     function pause() {
       if (destroyed) return;
+      if (guided) {
+        guided.engine.pause();
+        settleGuided();
+        return;
+      }
       playing = false;
       lastTimestamp = null;
       cancelFrame();
@@ -424,6 +634,14 @@
       if (destroyed || mode !== 'animation') return;
       var value = Number(seconds);
       if (!isFinite(value)) return;
+      if (guided) {
+        var before = guidedActiveIndex();
+        guided.engine.seek(clamp(value, 0, sceneDuration(scene)));
+        var after = guidedActiveIndex();
+        // An explicit seek that opens a checkpoint moves focus to its heading.
+        settleGuided(after !== null && after !== before);
+        return;
+      }
       var duration = sceneDuration(scene);
       currentTime = clamp(value, 0, duration);
       lastTimestamp = null;
@@ -438,6 +656,16 @@
 
     function reset() {
       if (destroyed) return;
+      if (guided) {
+        cancelFrame();
+        lastTimestamp = null;
+        guided.engine.reset();
+        // Release the scene's interaction before resetting its simulation.
+        closeGuidedInteraction();
+        if (typeof scene.reset === 'function') scene.reset();
+        settleGuided();
+        return;
+      }
       playing = false;
       lastTimestamp = null;
       cancelFrame();
@@ -570,6 +798,10 @@
       var target = event.target;
       var insideControls = !!(target && nav.contains(target));
 
+      // The guided panel owns every key inside it (options, buttons, fields).
+      // Space and arrows there never operate the timeline.
+      if (closestSafe(target, '[data-guided-panel]')) return;
+
       // The seek slider keeps its native keyboard behaviour.
       if (target === seekInput) {
         showControls();
@@ -577,6 +809,8 @@
       }
       // Never hijack keys from scene form controls or interactive scene elements.
       if (!insideControls && isInteractiveSceneTarget(target)) return;
+      // While a scene interaction owns stage input, timeline shortcuts wait.
+      if (guided && guided.interaction && !insideControls) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
 
       var keyValue = event.key || '';
@@ -619,7 +853,27 @@
       reset: reset,
       destroy: destroy
     };
-    Object.defineProperties(api, {
+    if (guided) {
+      // Mirror the engine API so hosts can drive a guided experience through
+      // the player and still get synchronization and panel updates.
+      api.replay = guidedAction('replay');
+      api.retry = function () {
+        if (destroyed || !guided) return;
+        guided.engine.retry();
+        settleGuided(true);
+      };
+      api.setPacing = function (value) {
+        if (destroyed || !guided) return;
+        var panelHadFocus = !!closestSafe(doc.activeElement, '[data-guided-panel]');
+        guided.engine.setPacing(value);
+        settleGuided(panelHadFocus);
+      };
+      api.submit = guidedAction('submit');
+      api.reveal = guidedAction('reveal');
+      api.complete = guidedAction('complete');
+      api.continue = guidedAction('continue');
+    }
+    var apiProperties = {
       time: {
         enumerable: true,
         get: function () { return currentTime; }
@@ -628,14 +882,36 @@
         enumerable: true,
         get: function () { return playing; }
       }
-    });
+    };
+    if (guided) {
+      apiProperties.pacing = {
+        enumerable: true,
+        get: function () { return guided ? guided.engine.pacing : null; }
+      };
+      apiProperties.active = {
+        enumerable: true,
+        get: function () { return guidedActiveIndex(); }
+      };
+      apiProperties.checkpoints = {
+        enumerable: true,
+        get: function () { return guided ? guided.engine.checkpoints : []; }
+      };
+      apiProperties.canContinue = {
+        enumerable: true,
+        get: function () { return guided ? !!guided.engine.canContinue : false; }
+      };
+    }
+    Object.defineProperties(api, apiProperties);
 
     function destroy() {
       if (destroyed) return;
       var hadFocusInside = false;
       var hadRootFocus = false;
+      var guidedPanelElement = null;
       try {
-        hadFocusInside = !!(doc.activeElement && nav.contains(doc.activeElement));
+        guidedPanelElement = root.querySelector ? root.querySelector('[data-guided-panel]') : null;
+        hadFocusInside = !!(doc.activeElement && (nav.contains(doc.activeElement) ||
+          (guidedPanelElement && guidedPanelElement.contains(doc.activeElement))));
         hadRootFocus = doc.activeElement === root;
       } catch (err) {}
       var keepFocus = hadFocusInside || hadRootFocus;
@@ -645,6 +921,16 @@
       lastTimestamp = null;
       cancelFrame();
       clearHideTimer();
+
+      if (guided) {
+        // A live interaction gets its single cleanup before the panel goes.
+        closeGuidedInteraction();
+        if (guided.panel) {
+          try { guided.panel.destroy(); } catch (err) {}
+          guided.panel = null;
+        }
+        guided = null;
+      }
 
       try { nav.removeEventListener('click', onNavClick); } catch (err) {}
       if (seekInput) {
@@ -706,6 +992,12 @@
 
     // --- Wire up -------------------------------------------------------
     root.appendChild(nav);
+    // The panel mounts after the transport exists so it can place itself
+    // before it in DOM order. It is optional: the engine still works
+    // without the UI, and 0.2 projects never load either script.
+    if (guided && global.StudioGuidedPanel && typeof global.StudioGuidedPanel.mount === 'function') {
+      guided.panel = global.StudioGuidedPanel.mount(root, nav, labels, dispatchGuided);
+    }
     if (instances) instances.set(root, api);
 
     nav.addEventListener('click', onNavClick);
@@ -751,7 +1043,8 @@
 
     updateUI();
     notifyResize();
-    if (mode === 'animation') drawCurrent();
+    if (guided) syncGuided();
+    else if (mode === 'animation') drawCurrent();
 
     return api;
   }
