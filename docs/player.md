@@ -1,6 +1,6 @@
 # 2. Understand the player
 
-[All guides](README.md) · [Previous: Your first scene](first-scene.md) · **Studio 0.3**
+[All guides](README.md) · [Previous: Your first scene](first-scene.md) · **Studio 0.4**
 
 When you press the right arrow, should the animation jump forward five seconds, or should the selected point move a little to the right? Both are useful. The answer depends on **who owns the input**.
 
@@ -135,7 +135,7 @@ This is a picture of responsibilities, from the participant down to the data. On
  └─────────────────────────────────────────┘
 ```
 
-For example, the triangle's height drives both the picture and the area label. That label belongs to the scene. An optional transcription of a spoken explanation would belong to a caption layer. Studio 0.3 leaves captions to the project.
+For example, the triangle's height drives both the picture and the area label. That label belongs to the scene. An optional transcription of a spoken explanation would belong to a caption layer. Studio 0.4 leaves captions to the project.
 
 ## Player reference
 
@@ -147,7 +147,7 @@ const player = Studio.mount(root, scene, {
 });
 ```
 
-`root` is the stage element. Give it a size and a positioning context. Load the stylesheet and classic script before calling `mount`. For guided experiences, also load `guided.css`, `guided.js` and `guided-panel.js` before `player.js`. Use explicit `mode` values for clarity.
+`root` is the stage element. Give it a size and a positioning context. Load the stylesheet and classic script before calling `mount`. For guided experiences, also load `guided.css`, `guided.js` and `guided-panel.js` before `player.js`. Use explicit `mode` values for clarity. `player.js`, `guided.js` and `guided-panel.js` are portable classic scripts generated from the TypeScript sources in `src/player/` and `src/guided/`. A project workspace ships them as-is; in the Studio repository, edit the TypeScript and run `npm run build`.
 
 | Scene member | When to supply it |
 | --- | --- |
