@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guided triangle area</title>
+<link rel="stylesheet" href="../template/studio/player/player.css">
+<link rel="stylesheet" href="../template/studio/player/guided.css">
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #eafffb;
+    --muted: #9fc8c2;
+    --accent: #75ebd5;
+    --warm: #ffcf78;
+    --bg: #061418;
+    --panel: rgba(5, 24, 29, .8);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    isolation: isolate;
+    background:
+      repeating-linear-gradient(to right, rgba(117, 235, 213, .05) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(to bottom, rgba(117, 235, 213, .05) 0 1px, transparent 1px 40px),
+      repeating-linear-gradient(to right, rgba(117, 235, 213, .07) 0 1px, transparent 1px 160px),
+      repeating-linear-gradient(to bottom, rgba(117, 235, 213, .07) 0 1px, transparent 1px 160px),
+      radial-gradient(120% 90% at 50% 26%, #123c44 0%, #0a252b 48%, #061418 100%);
+  }
+  #stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(60% 50% at 50% 42%, rgba(117, 235, 213, .1), transparent 70%);
+  }
+
+  #scene {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    font-family: inherit;
+  }
+
+  /* The host owns pacing. Keep it in the top inline-end corner, clear of the
+     guided checkpoint panel (top inline-start) and the transport (bottom). */
+  .pacing {
+    position: absolute;
+    z-index: 30;
+    inset-block-start: max(10px, env(safe-area-inset-top, 0px));
+    inset-inline-end: max(10px, env(safe-area-inset-right, 0px));
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px 5px 12px;
+    border: 1px solid rgba(117, 235, 213, .24);
+    border-radius: 999px;
+    background: var(--panel);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .pacing-label {
+    font-size: .68rem;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .pacing-field { position: relative; display: inline-flex; }
+  #pacing {
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: 38px;
+    padding: 9px 30px 9px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(117, 235, 213, .12);
+    color: var(--ink);
+    font: inherit;
+    font-size: .9rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+  }
+  #pacing:hover { background: rgba(117, 235, 213, .2); }
+  #pacing:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .pacing-caret {
+    position: absolute;
+    inset-inline-end: 11px;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--muted);
+    font-size: .7rem;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .triangle {
+    fill: url(#triangle-fill);
+    stroke: var(--accent);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+  }
+  .height-line {
+    stroke: var(--warm);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-dasharray: 7 5;
+  }
+  .base-line { stroke: rgba(234, 255, 251, .55); stroke-width: 2; }
+  .dim {
+    fill: var(--muted);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+  .readout-label {
+    fill: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .14em;
+  }
+  .readout-value {
+    fill: var(--ink);
+    font-size: 27px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .readout-target {
+    fill: var(--warm);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .readout-target.is-reached { fill: var(--accent); }
+  .readout-sub {
+    fill: var(--muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .target-line {
+    stroke: var(--warm);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 6;
+    opacity: .55;
+  }
+  .target-label {
+    fill: var(--warm);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    opacity: .85;
+  }
+  #target-group[data-visible="false"] { display: none; }
+
+  .apex {
+    cursor: grab;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .apex:active { cursor: grabbing; }
+  .apex-hit { fill: transparent; pointer-events: all; }
+  .apex-halo {
+    fill: rgba(255, 207, 120, .14);
+    stroke: rgba(255, 207, 120, .35);
+    stroke-width: 1.5;
+  }
+  .apex-dot { fill: var(--warm); stroke: #fff; stroke-width: 2.5; }
+  .apex:focus-visible .apex-halo {
+    fill: rgba(117, 235, 213, .18);
+    stroke: var(--accent);
+    stroke-width: 3;
+  }
+  .apex:focus-visible .apex-dot { stroke: #061418; stroke-width: 3; }
+  .apex[data-active="true"] .apex-halo {
+    fill: rgba(255, 207, 120, .22);
+    stroke: rgba(255, 207, 120, .6);
+    stroke-dasharray: 4 4;
+  }
+
+  @media (max-width: 480px) {
+    .pacing { gap: 0; padding: 4px; }
+    .pacing-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    #pacing {
+      max-width: 160px;
+      min-height: 40px;
+      padding: 10px 28px 10px 10px;
+      font-size: 1rem;
+    }
+  }
+
+  @media (max-width: 380px) {
+    .readout-formula { display: none; }
+  }
+
+  @media (max-height: 520px) {
+    /* On short landscape screens, stop the SVG short of the transport bar. */
+    #scene {
+      bottom: auto;
+      height: calc(100% - 62px - env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #pacing { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main id="stage">
+  <h1 class="sr-only">Guided triangle area</h1>
+
+  <svg id="scene" viewBox="0 0 480 640" preserveAspectRatio="xMidYMid meet"
+       aria-labelledby="scene-title scene-desc">
+    <title id="scene-title">Triangle area explorer</title>
+    <desc id="scene-desc">A triangle with a fixed base of four units. Drag the apex or use the arrow keys to change its height and area.</desc>
+    <defs>
+      <linearGradient id="triangle-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#75ebd5" stop-opacity=".3"/>
+        <stop offset="1" stop-color="#267974" stop-opacity=".55"/>
+      </linearGradient>
+      <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stop-color="#75ebd5" stop-opacity=".16"/>
+        <stop offset="1" stop-color="#75ebd5" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+
+    <g aria-hidden="true">
+      <ellipse cx="240" cy="300" rx="210" ry="220" fill="url(#glow)"/>
+    </g>
+
+    <g id="target-group" data-visible="false" aria-hidden="true">
+      <line class="target-line" x1="88" y1="208" x2="392" y2="208"/>
+      <text class="target-label" x="392" y="200" text-anchor="end">target area 6</text>
+    </g>
+
+    <g aria-hidden="true">
+      <polygon id="triangle" class="triangle" points="112,400 368,400 240,240"/>
+      <line id="height-line" class="height-line" x1="240" x2="240" y1="400" y2="240"/>
+      <path d="M240 386 H226 V400" fill="none" stroke="rgba(159,200,194,.6)" stroke-width="1.5"/>
+      <line class="base-line" x1="112" y1="414" x2="368" y2="414"/>
+      <line class="base-line" x1="112" y1="408" x2="112" y2="420"/>
+      <line class="base-line" x1="368" y1="408" x2="368" y2="420"/>
+      <text class="dim" x="240" y="436" text-anchor="middle">base = 4 units</text>
+      <text class="dim" id="height-label" x="252" y="390">h = 2.50</text>
+    </g>
+
+    <g id="readout" aria-hidden="true">
+      <rect x="52" y="458" width="376" height="68" rx="18"
+            fill="rgba(4,22,27,.8)" stroke="rgba(117,235,213,.22)"/>
+      <text class="readout-label" x="76" y="486">AREA</text>
+      <text id="area-value" class="readout-value" x="130" y="488">5.00</text>
+      <text id="target-value" class="readout-target" x="404" y="486" text-anchor="end"></text>
+      <text class="readout-sub" x="76" y="512">height <tspan id="height-value">2.50</tspan> · base 4</text>
+      <text class="readout-sub readout-formula" x="404" y="512" text-anchor="end">area = 2 × height</text>
+    </g>
+
+    <g id="apex" class="apex" transform="translate(240 240)" tabindex="0" focusable="true"
+         role="slider" aria-label="Apex height" aria-describedby="apex-help" aria-orientation="vertical"
+         aria-valuemin="1" aria-valuemax="3.5" aria-valuenow="2.5"
+         aria-valuetext="Height 2.50 units, area 5.00 square units">
+      <circle class="apex-hit" r="30"/>
+      <circle class="apex-halo" r="20"/>
+      <circle class="apex-dot" r="11"/>
+    </g>
+  </svg>
+
+  <div class="pacing">
+    <label class="pacing-label" for="pacing">Pacing</label>
+    <span class="pacing-field">
+      <select id="pacing" name="pacing">
+        <option value="selfPaced" selected>Self-paced</option>
+        <option value="presenterLed">Presenter-led</option>
+      </select>
+      <span class="pacing-caret" aria-hidden="true">▾</span>
+    </span>
+  </div>
+
+  <p id="apex-help" class="sr-only">Use the arrow keys or drag the apex to change the height. The area is twice the height.</p>
+  <output id="status" class="sr-only" aria-live="polite"></output>
+</main>
+
+<script src="../template/studio/player/guided.js"></script>
+<script src="../template/studio/player/guided-panel.js"></script>
+<script src="../template/studio/player/player.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const DURATION = 8;
+  const BASE = 4;
+  const UNIT = 64;
+  const CENTER_X = 240;
+  const BASE_LEFT = CENTER_X - (BASE * UNIT) / 2;
+  const BASE_RIGHT = CENTER_X + (BASE * UNIT) / 2;
+  const BASE_Y = 400;
+  const MIN_HEIGHT = 1;
+  const MAX_HEIGHT = 3.5;
+  const STEP = 0.1;
+  const BIG_STEP = 0.5;
+  const TARGET_AREA = 6;
+  const TOLERANCE = 0.05;
+
+  const svg = document.querySelector('#scene');
+  const apex = document.querySelector('#apex');
+  const triangle = document.querySelector('#triangle');
+  const heightLine = document.querySelector('#height-line');
+  const heightLabel = document.querySelector('#height-label');
+  const heightValue = document.querySelector('#height-value');
+  const areaValue = document.querySelector('#area-value');
+  const targetValue = document.querySelector('#target-value');
+  const targetGroup = document.querySelector('#target-group');
+  const status = document.querySelector('#status');
+  const pacing = document.querySelector('#pacing');
+
+  const state = {
+    time: 0,
+    reducedMotion: false,
+    simHeight: null,
+    interaction: null,
+    interactionToken: 0
+  };
+  let player = null;
+  let pointerId = null;
+
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const snap = (value) => Math.round(value * 20) / 20;
+  const areaOf = (height) => 2 * height;
+  const heightAt = (seconds) => 1 + seconds / 4;
+  const apexY = (height) => BASE_Y - height * UNIT;
+
+  function render(height, showTarget) {
+    const y = apexY(height);
+    const area = areaOf(height);
+    const matched = Math.abs(area - TARGET_AREA) <= TOLERANCE;
+    const interaction = state.interaction;
+
+    triangle.setAttribute('points',
+      BASE_LEFT + ',' + BASE_Y + ' ' + BASE_RIGHT + ',' + BASE_Y + ' ' + CENTER_X + ',' + y.toFixed(2));
+    heightLine.setAttribute('y2', y.toFixed(2));
+    heightLabel.textContent = 'h = ' + height.toFixed(2);
+    apex.setAttribute('transform', 'translate(' + CENTER_X + ' ' + y.toFixed(2) + ')');
+    heightValue.textContent = height.toFixed(2);
+    areaValue.textContent = area.toFixed(2);
+
+    targetGroup.setAttribute('data-visible', showTarget ? 'true' : 'false');
+    apex.setAttribute('data-active', showTarget ? 'true' : 'false');
+
+    let valueText = 'Height ' + height.toFixed(2) + ' units, area ' + area.toFixed(2) + ' square units';
+    if (showTarget) {
+      valueText += matched ? ', target reached' : ', target area 6';
+      if (matched) targetValue.textContent = 'target reached ✓';
+      else if (interaction && interaction.completed) targetValue.textContent = 'continue available';
+      else targetValue.textContent = 'target 6.00';
+    } else {
+      targetValue.textContent = '';
+    }
+    targetValue.classList.toggle('is-reached', matched || !!(interaction && interaction.completed));
+    apex.setAttribute('aria-valuenow', height.toFixed(2));
+    apex.setAttribute('aria-valuetext', valueText);
+  }
+
+  function renderAuthored(seconds, reducedMotion) {
+    const shown = reducedMotion ? Math.floor(seconds / 2) * 2 : seconds;
+    render(heightAt(clamp(shown, 0, DURATION)), false);
+  }
+
+  function pausePlayer() {
+    if (player && typeof player.pause === 'function') player.pause();
+  }
+
+  function checkTarget(token) {
+    const interaction = state.interaction;
+    if (!interaction || interaction.token !== token || interaction.completed) return;
+    if (Math.abs(areaOf(state.simHeight) - TARGET_AREA) > TOLERANCE) return;
+    interaction.completed = true;
+    status.textContent = 'Target reached. Area 6.00. Continue is available.';
+    render(state.simHeight, true);
+    interaction.done();
+  }
+
+  function setHeight(next) {
+    if (state.simHeight === null) state.simHeight = heightAt(state.time);
+    state.simHeight = snap(clamp(next, MIN_HEIGHT, MAX_HEIGHT));
+    render(state.simHeight, state.interaction !== null);
+    if (state.interaction) checkTarget(state.interaction.token);
+  }
+
+  function toSvgPoint(clientX, clientY) {
+    const matrix = svg.getScreenCTM();
+    if (!matrix || typeof svg.createSVGPoint !== 'function') return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    return point.matrixTransform(matrix.inverse());
+  }
+
+  function moveFromPointer(event) {
+    const point = toSvgPoint(event.clientX, event.clientY);
+    if (!point) return;
+    setHeight((BASE_Y - point.y) / UNIT);
+  }
+
+  function endPointer() {
+    if (pointerId === null) return;
+    try {
+      if (typeof apex.hasPointerCapture === 'function' && apex.hasPointerCapture(pointerId)) {
+        apex.releasePointerCapture(pointerId);
+      }
+    } catch (error) { /* pointer capture is best effort */ }
+    pointerId = null;
+  }
+
+  apex.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    apex.focus({ preventScroll: true });
+    pausePlayer();
+    pointerId = event.pointerId;
+    try { apex.setPointerCapture(event.pointerId); } catch (error) { /* optional */ }
+    moveFromPointer(event);
+  });
+
+  apex.addEventListener('pointermove', (event) => {
+    if (pointerId === null || event.pointerId !== pointerId) return;
+    event.preventDefault();
+    moveFromPointer(event);
+  });
+
+  apex.addEventListener('pointerup', (event) => {
+    if (event.pointerId === pointerId) endPointer();
+  });
+  apex.addEventListener('pointercancel', endPointer);
+  apex.addEventListener('lostpointercapture', endPointer);
+
+  apex.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const current = state.simHeight === null ? heightAt(state.time) : state.simHeight;
+    let next = null;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowRight') next = current + STEP;
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') next = current - STEP;
+    else if (event.key === 'PageUp') next = current + BIG_STEP;
+    else if (event.key === 'PageDown') next = current - BIG_STEP;
+    else if (event.key === 'Home') next = MIN_HEIGHT;
+    else if (event.key === 'End') next = MAX_HEIGHT;
+    if (next === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    pausePlayer();
+    setHeight(next);
+  });
+
+  const scene = {
+    duration: 8,
+
+    draw(seconds, settings) {
+      state.time = clamp(Number(seconds) || 0, 0, DURATION);
+      state.reducedMotion = !!(settings && settings.reducedMotion);
+      if (state.interaction) return;
+      renderAuthored(state.time, state.reducedMotion);
+    },
+
+    reset() {
+      state.interaction = null;
+      state.interactionToken += 1;
+      state.simHeight = null;
+      state.time = 0;
+      endPointer();
+      status.textContent = '';
+      renderAuthored(0, state.reducedMotion);
+    },
+
+    beginInteraction(checkpoint, done) {
+      if (!checkpoint || checkpoint.kind !== 'interaction') return;
+      if (state.simHeight === null) state.simHeight = heightAt(state.time);
+      const token = ++state.interactionToken;
+      state.interaction = { token, done, completed: false };
+      render(state.simHeight, true);
+      const timer = setTimeout(() => {
+        if (state.interaction && state.interaction.token === token) checkTarget(token);
+      }, 0);
+      return function cleanup() {
+        clearTimeout(timer);
+        if (!state.interaction || state.interaction.token !== token) return;
+        state.interaction = null;
+        state.interactionToken += 1;
+        endPointer();
+        renderAuthored(state.time, state.reducedMotion);
+      };
+    }
+  };
+
+  window.player = Studio.mount(document.querySelector('#stage'), scene, {
+    mode: 'animation',
+    motion: 'auto',
+    guided: {
+      pacing: 'selfPaced',
+      checkpoints: [
+        {
+          at: 2,
+          kind: 'pause',
+          prompt: 'The base stays 4. Area = ½ × base × height.'
+        },
+        {
+          at: 4,
+          kind: 'response',
+          prompt: 'The height doubles from 2 to 4. What happens to the area?',
+          options: ['It stays 4', 'It doubles to 8', 'It quadruples to 16'],
+          expectedIndex: 1,
+          explain: 'With a fixed base of 4, the area is twice the height.'
+        },
+        {
+          at: 6,
+          kind: 'interaction',
+          prompt: 'Drag the apex or use the arrow keys until the area is 6.'
+        }
+      ]
+    }
+  });
+  player = window.player;
+
+  if (player && typeof player.pacing === 'string') pacing.value = player.pacing;
+  pacing.addEventListener('change', () => {
+    if (player && typeof player.setPacing === 'function') player.setPacing(pacing.value);
+    if (player && typeof player.pacing === 'string') pacing.value = player.pacing;
+    status.textContent = 'Pacing: ' + (pacing.value === 'presenterLed' ? 'Presenter-led' : 'Self-paced') + '.';
+  });
+})();
+</script>
+</body>
+</html>
