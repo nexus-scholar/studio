@@ -18,11 +18,19 @@ Ask what the viewer should see and understand, in plain language, and where it w
 - If something is missing, ask for it or use a clearly labeled placeholder. Do not substitute a lookalike from elsewhere.
 - Never claim transparency, ownership or commercial rights for generated material without verifying them.
 
+## Choose reusable, programmable assets
+
+Prefer deterministic code-drawn or parameterized assets (SVG, canvas, CSS) when they can carry the look: name parameters for size, palette, state and label, share geometry, layers and motion anchors, and load fonts locally. Reuse an approved asset before drawing a variant. A one-off image is reasonable for supplied photographs or texture; record why. Keep the kit editable for later scenes.
+
+- Confirm permission separately for project preview, modification, redistribution and commercial use. Permission to view or reuse internally never implies editing, publishing or sublicensing.
+- Keep originals, credit and license text with the asset. Ask before altering an original or moving it into a new deliverable.
+- State whether each asset is code-drawn, supplied, generated or a placeholder.
+
 ## Make the art
 
 For each prop, provide suitable independent layers or motion anchors where needed (for example a spout, rim, lid, bag or string). Keep silhouette, scale, lighting and perspective consistent. Avoid unintended baked-in text or backgrounds. Do not treat gradients or decorative highlights as proof of professional quality.
 
-Start with a silhouette and a contact sheet of meaningful states. Specify palette, perspective, light direction, bounds, layers, pivots and source. Reuse compatible artwork or geometry already in the workspace. Preview on the actual background and at the smallest target size before adding detail. Distinguish code-drawn art from generated images in every report.
+Start with a silhouette and a contact sheet of meaningful states. Specify palette, perspective, light direction, bounds, layers, pivots and source. Reuse approved geometry already in the workspace. Preview on the actual background and at the smallest target size before adding detail.
 
 ## Image tools are optional
 
