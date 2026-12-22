@@ -1,0 +1,192 @@
+/*
+ * Studio player overlay styles.
+ * Loaded alongside player.js. The nav is absolutely positioned inside the
+ * caller's positioned root, so it never reserves layout space.
+ * Logical properties are used throughout so RTL layouts mirror correctly.
+ */
+
+.studio-controls {
+  position: absolute;
+  z-index: 20;
+
+  inset-inline-start: max(8px, env(safe-area-inset-left, 0px));
+  inset-inline-end: max(8px, env(safe-area-inset-right, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+
+  padding-block: 4px;
+  padding-inline: 8px;
+  min-height: 52px;
+
+  color: #fff;
+  background: rgba(17, 17, 17, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+
+  /* The bar itself never blocks the scene; only its controls do. */
+  pointer-events: none;
+
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.18s ease, visibility 0.18s ease;
+}
+
+.studio-controls[data-hidden="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.studio-controls *,
+.studio-controls *::before,
+.studio-controls *::after {
+  box-sizing: border-box;
+}
+
+.studio-controls[data-hidden="true"] * {
+  pointer-events: none !important;
+}
+
+.studio-controls .studio-button,
+.studio-controls .studio-seek,
+.studio-controls .studio-time {
+  pointer-events: auto;
+}
+
+.studio-controls .studio-button {
+  appearance: none;
+  -webkit-appearance: none;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.studio-controls .studio-button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.studio-controls .studio-button:active {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.studio-controls .studio-button:focus-visible,
+.studio-controls .studio-seek:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.studio-controls .studio-icon {
+  pointer-events: none;
+  font-size: 1.05rem;
+}
+
+.studio-controls .studio-seek {
+  flex: 1 1 auto;
+  min-width: 48px;
+  height: 44px;
+  margin: 0;
+  padding-inline: 2px;
+  accent-color: #fff;
+  cursor: pointer;
+}
+
+.studio-controls .studio-time {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.studio-controls .studio-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Narrow screens: keep every control reachable without squeezing out seek. */
+.studio-controls[data-mode="interactive"] {
+  inset-inline-end: auto;
+  width: max-content;
+}
+
+@media (max-width: 520px) {
+  .studio-controls {
+    gap: 0;
+    min-height: 48px;
+    padding-inline: 4px;
+  }
+
+  .studio-controls .studio-button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .studio-controls .studio-seek {
+    height: 40px;
+    min-width: 32px;
+  }
+
+  .studio-controls .studio-time {
+    font-size: 0.75rem;
+    padding-inline: 2px;
+  }
+}
+
+/* Short landscape viewports: trim vertical padding. */
+@media (max-height: 420px) {
+  .studio-controls {
+    padding-block: 2px;
+    min-height: 44px;
+  }
+}
+
+/* Respect users who prefer reduced motion: no fade, no smooth chrome. */
+@media (prefers-reduced-motion: reduce) {
+  .studio-controls {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .studio-controls {
+    border: 1px solid CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .studio-controls .studio-button:focus-visible,
+  .studio-controls .studio-seek:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}

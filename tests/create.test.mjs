@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const studioMjs = fileURLToPath(new URL('../studio.mjs', import.meta.url));
 
 const EXPECTED_FILES = [
+  'studio/player/player.css',
+  'studio/player/player.js',
   'AGENTS.md',
   'PROJECT.md',
   'README.md',
@@ -112,9 +114,10 @@ function assertTemplateProject(projectDir) {
   assert.deepEqual(
     actual,
     [...EXPECTED_FILES].sort(),
-    'fresh project must contain exactly the template files (no copied assets or scripts)',
+    'fresh project must contain exactly the approved template files',
   );
   for (const relativePath of actual) {
+    if (relativePath === 'studio/player/player.js') continue;
     assert.doesNotMatch(
       relativePath,
       SCRIPT_FILE,
@@ -123,7 +126,7 @@ function assertTemplateProject(projectDir) {
   }
 
   const version = JSON.parse(readProjectFile(projectDir, 'studio/version.json'));
-  assert.equal(version.version, '0.1.0');
+  assert.equal(version.version, '0.2.0');
 }
 
 // No copied identity, private/absolute paths, and option substitutions

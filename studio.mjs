@@ -21,8 +21,10 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 const STUDIO_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_DIR = path.join(STUDIO_DIR, 'template');
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const TEMPLATE_FILES = [
+  'studio/player/player.css',
+  'studio/player/player.js',
   'AGENTS.md',
   'PROJECT.md',
   'README.md',
