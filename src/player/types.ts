@@ -1,11 +1,23 @@
-import type { CheckpointSnapshot, GuidedConfig, GuidedEngine, GuidedPanel } from '../guided/types';
+import type {
+  CheckpointSnapshot,
+  GuidedConfig,
+  GuidedNamespace,
+  GuidedPanelNamespace,
+  Pacing
+} from '../guided/types';
 import type { LabelOverrides } from './labels';
 
-export type { CheckpointSnapshot, GuidedConfig, GuidedEngine, GuidedPanel } from '../guided/types';
+export type {
+  CheckpointConfig,
+  CheckpointSnapshot,
+  GuidedConfig,
+  GuidedEngine,
+  GuidedPanel
+} from '../guided/types';
 
 export type PlayerMode = 'animation' | 'interactive';
 export type MotionMode = 'auto' | 'smooth' | 'reduced';
-export type GuidedPacing = 'selfPaced' | 'presenterLed';
+export type GuidedPacing = Pacing;
 
 export interface DrawState {
   reducedMotion: boolean;
@@ -26,6 +38,11 @@ export interface AnimationScene extends Scene {
 }
 
 export interface InteractiveScene extends Scene {}
+
+/** An animation scene that can hand input to an open guided interaction. */
+export interface GuidedScene extends AnimationScene {
+  beginInteraction?(checkpoint: CheckpointSnapshot, done: () => void): (() => void) | void;
+}
 
 export interface PlayerOptions {
   mode?: PlayerMode;
@@ -85,15 +102,5 @@ export interface StudioNamespace {
   [key: string]: unknown;
 }
 
-export interface StudioGuidedNamespace {
-  create(config: GuidedConfig, duration: number): GuidedEngine;
-}
-
-export interface StudioGuidedPanelNamespace {
-  mount(
-    root: HTMLElement,
-    nav: HTMLElement,
-    labels: Readonly<Record<string, string>>,
-    dispatch: (action: string, value?: number) => void
-  ): GuidedPanel;
-}
+export type StudioGuidedNamespace = GuidedNamespace;
+export type StudioGuidedPanelNamespace = GuidedPanelNamespace;

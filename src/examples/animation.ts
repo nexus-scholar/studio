@@ -6,9 +6,10 @@
  * it is given. The canvas is sized in device pixels but drawn in CSS pixels,
  * so resize and draw share one viewport record.
  */
+import type { AnimationScene, Player } from '../player';
 import { queryRequired } from './dom';
 import type { MotionHelpers } from './motion';
-import type { AnimationScene, Player } from './player-api';
+import { mountPlayer } from './studio';
 
 const DURATION_SECONDS = 12;
 const PHASE_SECONDS = 3;
@@ -253,7 +254,7 @@ export function createAnimationScene(stage: HTMLElement, canvas: HTMLCanvasEleme
 export function startAnimationExample(): Player {
   const stage = queryRequired<HTMLElement>(document, '#stage');
   const canvas = queryRequired<HTMLCanvasElement>(stage, 'canvas');
-  const player = window.Studio.mount(stage, createAnimationScene(stage, canvas), { mode: 'animation' });
+  const player = mountPlayer(stage, createAnimationScene(stage, canvas), { mode: 'animation' });
   window.player = player;
   return player;
 }

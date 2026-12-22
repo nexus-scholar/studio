@@ -5,12 +5,13 @@
  * triangle scene and mounts the player with the authored checkpoint script.
  * The geometry and interaction live in guided-triangle.ts.
  */
+import type { GuidedPacing, GuidedPlayer } from '../player';
 import { queryRequired } from './dom';
 import { GUIDED_CHECKPOINTS } from './guided-checkpoints';
 import { createTriangleScene, type TriangleElements } from './guided-triangle';
-import type { GuidedPlayer, Pacing } from './player-api';
+import { mountGuided } from './studio';
 
-function isPacing(value: string): value is Pacing {
+function isPacing(value: string): value is GuidedPacing {
   return value === 'selfPaced' || value === 'presenterLed';
 }
 
@@ -42,7 +43,7 @@ export function startGuidedExample(): GuidedPlayer {
     },
   });
 
-  player = window.Studio.mount(stage, scene, {
+  player = mountGuided(stage, scene, {
     mode: 'animation',
     motion: 'auto',
     guided: {

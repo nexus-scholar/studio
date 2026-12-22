@@ -5,8 +5,9 @@
  * record, and the player only supplies reset/fullscreen controls. Percentages
  * keep the point aligned with the grid at every viewport size.
  */
+import type { InteractiveScene, Player } from '../player';
 import { queryRequired } from './dom';
-import type { InteractiveScene, Player } from './player-api';
+import { mountPlayer } from './studio';
 
 const HOME = { x: 50, y: 50 } as const;
 const ARROW_STEP = 2;
@@ -111,7 +112,7 @@ export function startInteractiveExample(): Player {
   const stage = queryRequired<HTMLElement>(document, '#stage');
   const point = queryRequired<HTMLElement>(document, '#point');
   const coords = queryRequired<HTMLOutputElement>(document, '#coords');
-  const player = window.Studio.mount(stage, createInteractiveScene({ stage, point, coords }), {
+  const player = mountPlayer(stage, createInteractiveScene({ stage, point, coords }), {
     mode: 'interactive',
     labels: {
       reset: 'إِعَادَةُ الضَّبْطِ',

@@ -1,13 +1,9 @@
+import { createPlayerApi } from './api';
 import { createClock } from './clock';
 import { createControls } from './controls';
 import type { ControlActions, Controls } from './controls';
-import {
-  addListener,
-  closestSafe,
-  focusElement,
-  removeListener,
-  toggleFullscreen as toggleFullscreenPreference
-} from './dom';
+import { closestSafe, focusElement } from './dom';
+import { createStageEnvironment, resolveDocument } from './environment';
 import { scope } from './globals';
 import { createGuidedBridge } from './guided';
 import type { GuidedBridge } from './guided';
@@ -25,14 +21,6 @@ import { clamp, sceneDuration } from './util';
 
 function isMotionMode(value: unknown): value is MotionMode {
   return value === 'auto' || value === 'smooth' || value === 'reduced';
-}
-
-function resolveDocument(root: HTMLElement): Document {
-  const doc = root.ownerDocument || scope.document;
-  if (!doc || typeof doc.createElement !== 'function') {
-    throw new TypeError('Studio.mount: root must belong to a document');
-  }
-  return doc;
 }
 
 /**
@@ -85,15 +73,6 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
   }
   if (isMotionMode(requestedMotion)) motionMode = requestedMotion;
 
-  let media: MediaQueryList | null = null;
-  try {
-    if (typeof scope.matchMedia === 'function') {
-      media = scope.matchMedia('(prefers-reduced-motion: reduce)');
-    }
-  } catch {
-    media = null;
-  }
-
   // Guided experiences are an animation-only extension. Without the
   // `guided` option every line below behaves exactly like the 0.2 player.
   let guidedEngine: GuidedEngine | null = null;
@@ -114,10 +93,27 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
   let lastTimestamp: number | null = null;
   let lastWidth: number | null = null;
   let lastHeight: number | null = null;
-  let resizeObserver: ResizeObserver | null = null;
   let guidedBridge: GuidedBridge | null = null;
   let controls: Controls;
   let stopKeyboard: (() => void) | null = null;
+
+  const environment = createStageEnvironment(root, doc, {
+    fullscreenChange: () => {
+      if (destroyed) return;
+      updateUI();
+      notifyResize();
+      showControls();
+    },
+    motionPreferenceChange: () => {
+      if (destroyed) return;
+      updateUI();
+      if (mode === 'animation' && motionMode === 'auto') drawCurrent();
+    },
+    resize: (width, height) => {
+      if (destroyed) return;
+      notifyResizeWith(width, height);
+    }
+  });
 
   const rootHadTabIndex = acquireStageTabIndex(root);
   const clock = createClock(scope);
@@ -129,7 +125,7 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
   function effectiveReducedMotion(): boolean {
     if (motionMode === 'reduced') return true;
     if (motionMode === 'smooth') return false;
-    return Boolean(media && media.matches);
+    return environment.reducedMotion;
   }
 
   function drawCurrent(): void {
@@ -157,6 +153,11 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     controls.show();
   }
 
+  function refreshChrome(): void {
+    updateUI();
+    showControls();
+  }
+
   function cancelFrame(): void {
     clock.cancel();
   }
@@ -165,39 +166,45 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     clock.schedule(tick);
   }
 
-  function tick(timestamp: number): void {
-    if (destroyed || !playing) return;
+  /** Frame delta in seconds, clamped so a hidden tab never jumps playback. */
+  function consumeDelta(timestamp: number): number {
     if (lastTimestamp === null) lastTimestamp = timestamp;
     let delta = (Number(timestamp) - lastTimestamp) / 1000;
     lastTimestamp = Number(timestamp);
     if (!(delta > 0)) delta = 0;
-    // A long stall (hidden tab) must not make playback jump.
-    if (delta > 1) delta = 1;
+    return Math.min(delta, 1);
+  }
 
-    if (guidedBridge) {
-      // The guided engine owns crossings, ties and gating; it receives an
-      // absolute target and may stop short of it at a checkpoint.
-      const target = Math.min(currentTime + delta, duration());
-      guidedBridge.engine.tick(target);
-      guidedBridge.sync();
-      if (playing && !destroyed) scheduleFrame();
-      return;
-    }
-
+  /** Advance the plain timeline; false when playback stopped at the end. */
+  function advanceTimeline(delta: number): boolean {
     const total = duration();
     currentTime += delta;
-
     if (total > 0 && currentTime >= total) {
       currentTime = total;
       playing = false;
       lastTimestamp = null;
       drawCurrent();
-      updateUI();
-      showControls();
-      return;
+      refreshChrome();
+      return false;
     }
     drawCurrent();
     updateUI();
+    return true;
+  }
+
+  function tick(timestamp: number): void {
+    if (destroyed || !playing) return;
+    const delta = consumeDelta(timestamp);
+
+    if (guidedBridge) {
+      // The guided engine owns crossings, ties and gating; it receives an
+      // absolute target and may stop short of it at a checkpoint.
+      guidedBridge.engine.tick(Math.min(currentTime + delta, duration()));
+      guidedBridge.sync();
+    } else if (!advanceTimeline(delta)) {
+      return;
+    }
+
     if (playing && !destroyed) scheduleFrame();
   }
 
@@ -212,8 +219,7 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     if (total > 0 && currentTime >= total) currentTime = 0;
     playing = true;
     lastTimestamp = null;
-    updateUI();
-    showControls();
+    refreshChrome();
     scheduleFrame();
   }
 
@@ -227,8 +233,7 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     playing = false;
     lastTimestamp = null;
     cancelFrame();
-    updateUI();
-    showControls();
+    refreshChrome();
   }
 
   function seek(seconds: number): void {
@@ -251,8 +256,7 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
       cancelFrame();
     }
     drawCurrent();
-    updateUI();
-    showControls();
+    refreshChrome();
   }
 
   function reset(): void {
@@ -277,8 +281,7 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     } else if (typeof scene.reset !== 'function' && typeof scene.draw === 'function') {
       scene.draw(0, { reducedMotion: effectiveReducedMotion() });
     }
-    updateUI();
-    showControls();
+    refreshChrome();
   }
 
   function notifyResizeWith(width: number, height: number): void {
@@ -292,20 +295,12 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
   }
 
   function notifyResize(): void {
-    let rect: DOMRect | null = null;
-    try {
-      rect = typeof root.getBoundingClientRect === 'function' ? root.getBoundingClientRect() : null;
-    } catch {
-      rect = null;
-    }
-    const width = root.clientWidth || (rect && rect.width) || 0;
-    const height = root.clientHeight || (rect && rect.height) || 0;
-    notifyResizeWith(width, height);
+    environment.measure();
   }
 
   function toggleFullscreen(): void {
     if (destroyed) return;
-    toggleFullscreenPreference(doc, root);
+    environment.toggleFullscreen();
     showControls();
   }
 
@@ -322,23 +317,6 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
   function togglePlay(): void {
     if (playing) pause();
     else play();
-  }
-
-  function onFullscreenChange(): void {
-    if (destroyed) return;
-    updateUI();
-    notifyResize();
-    showControls();
-  }
-
-  function onMediaChange(): void {
-    if (destroyed) return;
-    updateUI();
-    if (mode === 'animation' && motionMode === 'auto') drawCurrent();
-  }
-
-  function onWindowResize(): void {
-    notifyResize();
   }
 
   const actions: ControlActions = {
@@ -382,56 +360,16 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     });
   }
 
-  const api: Player = {
+  const api = createPlayerApi({
     play,
     pause,
     seek,
     reset,
     destroy,
-    time: 0,
-    playing: false
-  };
-
-  if (guidedBridge) {
-    const bridge = guidedBridge;
-    api.replay = () => bridge.replay();
-    api.retry = () => bridge.retry();
-    api.setPacing = (value) => bridge.setPacing(value);
-    api.submit = (index) => bridge.submit(index);
-    api.reveal = () => bridge.reveal();
-    api.complete = () => bridge.complete();
-    api.continue = () => bridge.continue();
-  }
-
-  const apiProperties: PropertyDescriptorMap = {
-    time: {
-      enumerable: true,
-      get: () => currentTime
-    },
-    playing: {
-      enumerable: true,
-      get: () => playing
-    }
-  };
-  if (guidedBridge) {
-    apiProperties.pacing = {
-      enumerable: true,
-      get: () => (guidedBridge ? guidedBridge.engine.pacing : null)
-    };
-    apiProperties.active = {
-      enumerable: true,
-      get: () => (guidedBridge ? guidedBridge.activeIndex() : null)
-    };
-    apiProperties.checkpoints = {
-      enumerable: true,
-      get: () => (guidedBridge ? guidedBridge.engine.checkpoints : [])
-    };
-    apiProperties.canContinue = {
-      enumerable: true,
-      get: () => (guidedBridge ? Boolean(guidedBridge.engine.canContinue) : false)
-    };
-  }
-  Object.defineProperties(api, apiProperties);
+    time: () => currentTime,
+    playing: () => playing,
+    guided: () => guidedBridge
+  });
 
   root.appendChild(controls.nav);
   // The panel mounts after the transport exists so it can place itself
@@ -454,35 +392,6 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
     showControls,
     isInteractionActive: () => Boolean(guidedBridge && guidedBridge.hasInteraction())
   });
-
-  addListener(doc, 'fullscreenchange', onFullscreenChange);
-  addListener(doc, 'webkitfullscreenchange', onFullscreenChange);
-  if (media) {
-    try {
-      if (typeof media.addEventListener === 'function') media.addEventListener('change', onMediaChange);
-      else if (typeof media.addListener === 'function') media.addListener(onMediaChange);
-    } catch {
-      // A media query without listener support simply keeps the initial value.
-    }
-  }
-
-  const Observer = scope.ResizeObserver;
-  if (typeof Observer === 'function') {
-    try {
-      resizeObserver = new Observer((entries) => {
-        if (destroyed) return;
-        const entry = entries[0];
-        if (entry && entry.contentRect) notifyResizeWith(entry.contentRect.width, entry.contentRect.height);
-        else notifyResize();
-      });
-      resizeObserver.observe(root);
-    } catch {
-      resizeObserver = null;
-    }
-  }
-  if (!resizeObserver && typeof scope.addEventListener === 'function') {
-    scope.addEventListener('resize', onWindowResize);
-  }
 
   updateUI();
   notifyResize();
@@ -524,27 +433,7 @@ export function mount(root: HTMLElement, scene: Scene, options?: PlayerOptions |
       stopKeyboard = null;
     }
 
-    removeListener(doc, 'fullscreenchange', onFullscreenChange);
-    removeListener(doc, 'webkitfullscreenchange', onFullscreenChange);
-    if (media) {
-      try {
-        if (typeof media.removeEventListener === 'function') media.removeEventListener('change', onMediaChange);
-        else if (typeof media.removeListener === 'function') media.removeListener(onMediaChange);
-      } catch {
-        // The media query may already be gone.
-      }
-    }
-    if (resizeObserver) {
-      try {
-        resizeObserver.disconnect();
-      } catch {
-        // The observer may already be disconnected.
-      }
-      resizeObserver = null;
-    }
-    if (typeof scope.removeEventListener === 'function') {
-      scope.removeEventListener('resize', onWindowResize);
-    }
+    environment.destroy();
 
     controls.destroy();
     unregisterInstance(root, api);

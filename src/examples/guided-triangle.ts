@@ -6,7 +6,7 @@
  * that value; closing the interaction returns to the authored timeline pose.
  * The player owns time and progress, so this module never advances either.
  */
-import type { GuidedCheckpointSnapshot, GuidedScene } from './player-api';
+import type { CheckpointSnapshot, GuidedScene } from '../player';
 
 export const DURATION = 8;
 const BASE = 4;
@@ -246,7 +246,7 @@ export function createTriangleScene({ elements, pausePlayer }: TriangleSceneDeps
       renderAuthored(0, state.reducedMotion);
     },
 
-    beginInteraction(checkpoint: GuidedCheckpointSnapshot, done: () => void): (() => void) | undefined {
+    beginInteraction(checkpoint: CheckpointSnapshot, done: () => void): (() => void) | undefined {
       if (checkpoint.kind !== 'interaction') return undefined;
       const height = state.simHeight ?? heightAt(state.time);
       state.simHeight = height;

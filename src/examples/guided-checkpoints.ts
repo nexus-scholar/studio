@@ -1,7 +1,7 @@
 /** Authored checkpoint script for the guided triangle example. */
-import type { GuidedCheckpoint } from './player-api';
+import type { CheckpointConfig } from '../player';
 
-export const GUIDED_CHECKPOINTS: readonly GuidedCheckpoint[] = [
+export const GUIDED_CHECKPOINTS: readonly CheckpointConfig[] = [
   {
     at: 2,
     kind: 'pause',
