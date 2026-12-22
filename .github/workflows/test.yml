@@ -1,22 +1,97 @@
+# Test tiers
+# - Documentation-only pull requests: Markdown link validation.
+# - Code pull requests: Node suite on Linux plus Chrome checks.
+# - Pushes to main and manual runs: the full Linux + Windows matrix.
 name: Workspace tests
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request supersedes its old run. Pushes to main are
+# never cancelled, so a release check always finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      os_matrix: ${{ steps.scope.outputs.os_matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify changed files
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          docs_only=false
+          os_matrix='["ubuntu-latest","windows-latest"]'
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # Pull requests run the fast Linux matrix; main and manual runs
+            # keep the full Windows + browser coverage.
+            os_matrix='["ubuntu-latest"]'
+            docs_only=true
+            if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ] || ! git diff --name-only "$BASE_SHA" "$HEAD_SHA" > changed-files.txt; then
+              # An unknown diff fails toward the full code suite, never docs-only.
+              docs_only=false
+            else
+              cat changed-files.txt
+              while IFS= read -r file; do
+                [ -n "$file" ] || continue
+                case "$file" in
+                  *.md|docs/*) ;;
+                  *) docs_only=false ;;
+                esac
+              done < changed-files.txt
+            fi
+          fi
+          {
+            echo "docs_only=$docs_only"
+            echo "os_matrix=$os_matrix"
+          } >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only os_matrix=$os_matrix"
+
+  docs:
+    name: Docs / Markdown links
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Validate documentation links
+        run: node --test tests/docs.test.mjs
+
   cli:
     name: Node 24 / ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.os_matrix) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -24,15 +99,15 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - name: Run CLI tests
+      - name: Run Node tests
         run: node --test "tests/*.test.mjs"
 
   browser:
     name: Browser / Chrome (Linux)
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -40,12 +115,25 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
+      - name: Restore pinned Playwright
+        id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: node_modules
+          key: playwright-1.61.1-${{ runner.os }}
       - name: Install pinned Playwright (CI only)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npm install --no-save --no-package-lock playwright@1.61.1
-      - name: Install Chrome
-        run: ./node_modules/.bin/playwright install --with-deps chrome
+      - name: Install Chrome only when the runner has none
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
+            ./node_modules/.bin/playwright install --with-deps chrome
+          fi
       - name: Run browser checks
         run: node tests/player.mjs
+      - name: Run guided browser checks (when present)
+        if: hashFiles('tests/guided-browser.mjs') != ''
+        run: node tests/guided-browser.mjs
       - name: Run portability browser checks
         env:
           STUDIO_REQUIRE_BROWSER: '1'
