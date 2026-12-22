@@ -18,28 +18,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { PROJECT_FILES } from './workspace-manifest.mjs';
 
 const studioMjs = fileURLToPath(new URL('../studio.mjs', import.meta.url));
 const repoRoot = path.dirname(studioMjs);
-
-const EXPECTED_FILES = [
-  'studio/player/player.css',
-  'studio/player/player.js',
-  'studio/player/guided.js',
-  'studio/player/guided-panel.js',
-  'studio/player/guided.css',
-  'AGENTS.md',
-  'PROJECT.md',
-  'README.md',
-  'docs/STATE.md',
-  '.gitignore',
-  '.opencode/agents/lesson-designer.md',
-  '.opencode/skills/asset-builder/SKILL.md',
-  '.opencode/skills/lesson-publisher/SKILL.md',
-  '.opencode/skills/project-setup/SKILL.md',
-  '.opencode/skills/story-planner/SKILL.md',
-  'studio/version.json',
-];
 
 const CASES = [
   {
@@ -167,7 +149,7 @@ function generateAndRelocate(t, def) {
   assert.equal(fs.existsSync(original), false, 'original location must be gone after relocation');
   assertOutsideRepo(relocated);
 
-  for (const rel of EXPECTED_FILES) {
+  for (const rel of PROJECT_FILES) {
     assert.ok(
       fs.statSync(path.join(relocated, ...rel.split('/'))).isFile(),
       `${def.id}: missing relocated file ${rel}`,
@@ -182,7 +164,7 @@ function generateAndRelocate(t, def) {
 
   // Nothing copied may embed the creating (origin) location or this repo,
   // and the copied player must be byte-identical to the template player.
-  for (const rel of EXPECTED_FILES) {
+  for (const rel of PROJECT_FILES) {
     const content = readRel(relocated, rel);
     for (const forbidden of [originParent, original, repoRoot]) {
       assert.ok(!content.includes(forbidden), `${def.id}: ${rel} must not embed ${forbidden}`);
@@ -190,7 +172,7 @@ function generateAndRelocate(t, def) {
     assert.doesNotMatch(content, /(^|[^A-Za-z0-9])[A-Za-z]:[\\/]/, `${def.id}: ${rel} has an absolute Windows path`);
     assert.doesNotMatch(content, /https?:\/\//i, `${def.id}: ${rel} references a remote URL`);
   }
-  for (const rel of EXPECTED_FILES.filter((file) => file.startsWith('studio/player/'))) {
+  for (const rel of PROJECT_FILES.filter((file) => file.startsWith('studio/player/'))) {
     const template = fs.readFileSync(path.join(repoRoot, 'template', ...rel.split('/')));
     const copied = fs.readFileSync(path.join(relocated, ...rel.split('/')));
     assert.ok(template.equals(copied), `${def.id}: relocated ${rel} must match the template copy`);

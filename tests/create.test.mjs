@@ -7,31 +7,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import {
+  GUIDED_FILES,
+  LEGACY_FILES,
+  PREVIOUS_VERSION,
+  PROJECT_FILES,
+  TEMPLATE_FILES,
+  VERSION,
+} from './workspace-manifest.mjs';
 
 const studioMjs = fileURLToPath(new URL('../studio.mjs', import.meta.url));
-
-const BASE_FILES = [
-  'studio/player/player.css',
-  'studio/player/player.js',
-  'AGENTS.md',
-  'PROJECT.md',
-  'README.md',
-  'docs/STATE.md',
-  '.gitignore',
-  '.opencode/agents/lesson-designer.md',
-  '.opencode/skills/asset-builder/SKILL.md',
-  '.opencode/skills/lesson-publisher/SKILL.md',
-  '.opencode/skills/project-setup/SKILL.md',
-  '.opencode/skills/story-planner/SKILL.md',
-];
-
-const GUIDED_FILES = [
-  'studio/player/guided.js',
-  'studio/player/guided-panel.js',
-  'studio/player/guided.css',
-];
-
-const EXPECTED_FILES = [...BASE_FILES, ...GUIDED_FILES, 'studio/version.json'];
 
 // The template ships these classic scripts on purpose.
 const PLAYER_SCRIPTS = new Set([
@@ -103,7 +88,7 @@ function readProjectFile(projectDir, relativePath) {
 }
 
 function assertTemplateProject(projectDir) {
-  for (const relativePath of EXPECTED_FILES) {
+  for (const relativePath of PROJECT_FILES) {
     const full = path.join(projectDir, ...relativePath.split('/'));
     assert.ok(
       fs.existsSync(full) && fs.statSync(full).isFile(),
@@ -127,7 +112,7 @@ function assertTemplateProject(projectDir) {
   const actual = listFiles(projectDir).sort();
   assert.deepEqual(
     actual,
-    [...EXPECTED_FILES].sort(),
+    [...PROJECT_FILES].sort(),
     'fresh project must contain exactly the approved template files',
   );
   for (const relativePath of actual) {
@@ -140,10 +125,10 @@ function assertTemplateProject(projectDir) {
   }
 
   const version = JSON.parse(readProjectFile(projectDir, 'studio/version.json'));
-  assert.equal(version.version, '0.3.0');
+  assert.equal(version.version, VERSION);
   assert.deepEqual(
     [...version.files].sort(),
-    [...BASE_FILES, ...GUIDED_FILES].sort(),
+    [...TEMPLATE_FILES].sort(),
     'version.json must list every generated file',
   );
 }
@@ -151,7 +136,7 @@ function assertTemplateProject(projectDir) {
 // No copied identity, private/absolute paths, and option substitutions
 // appear in any template file other than PROJECT.md.
 function assertNoCopiedIdentity(projectDir, { tokens = [], absolutes = [] } = {}) {
-  for (const relativePath of EXPECTED_FILES) {
+  for (const relativePath of PROJECT_FILES) {
     const content = readProjectFile(projectDir, relativePath);
     const lower = content.toLowerCase();
 
@@ -447,7 +432,7 @@ test('doctor fails for a nonexistent path and for an empty folder', (t) => {
   }
 });
 
-test('doctor accepts a valid 0.2.0 manifest with the original file list', (t) => {
+test('doctor validates 0.2.0 workspaces against the original file list', (t) => {
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
@@ -458,10 +443,16 @@ test('doctor accepts a valid 0.2.0 manifest with the original file list', (t) =>
   }
   fs.writeFileSync(
     path.join(projectDir, 'studio', 'version.json'),
-    `${JSON.stringify({ version: '0.2.0', files: BASE_FILES }, null, 2)}\n`,
+    `${JSON.stringify({ version: PREVIOUS_VERSION, files: LEGACY_FILES }, null, 2)}\n`,
   );
 
   assertDoctorOk(projectDir);
+
+  // The 0.2 snapshot still requires its own files on disk.
+  fs.rmSync(path.join(projectDir, 'AGENTS.md'));
+  const broken = run(['doctor', projectDir], { cwd: root });
+  assert.notEqual(broken.status, 0, 'doctor must check the 0.2 file list on disk');
+  assert.match(combined(broken), /AGENTS\.md/);
 });
 
 test('doctor rejects a broken 0.3.0 manifest merely relabelled as 0.2.0', (t) => {
@@ -477,10 +468,25 @@ test('doctor rejects a broken 0.3.0 manifest merely relabelled as 0.2.0', (t) =>
   const broken = run(['doctor', projectDir], { cwd: root });
   assert.notEqual(broken.status, 0, 'a 0.3.0 manifest missing guided.css must fail');
 
-  manifest.version = '0.2.0';
+  manifest.version = PREVIOUS_VERSION;
   fs.writeFileSync(versionPath, `${JSON.stringify(manifest, null, 2)}\n`);
   const relabelled = run(['doctor', projectDir], { cwd: root });
   assert.notEqual(relabelled.status, 0, 'changing only the version must not make it pass');
+});
+
+test('doctor rejects a manifest with an unexpected file entry', (t) => {
+  const root = makeTempRoot(t);
+  const parent = path.join(root, 'parent');
+  fs.mkdirSync(parent);
+  const projectDir = createOk(t, { name: 'Extra-Entry', parent, cwd: root });
+  const versionPath = path.join(projectDir, 'studio', 'version.json');
+  const manifest = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
+
+  manifest.files.push('studio/player/extra.js');
+  fs.writeFileSync(versionPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const result = run(['doctor', projectDir], { cwd: root });
+  assert.notEqual(result.status, 0, 'an unexpected manifest entry must fail');
+  assert.match(combined(result), /unexpected/i);
 });
 
 // ---------------------------------------------------------------- conflicts
