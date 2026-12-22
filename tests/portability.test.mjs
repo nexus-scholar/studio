@@ -7,7 +7,9 @@
 // For browser checks set STUDIO_PLAYWRIGHT to an absolute Playwright module
 // path (a package directory or its entry file) and, optionally,
 // STUDIO_BROWSER to a Chromium channel name. No path is hardcoded here;
-// without Playwright or a browser the browser test is skipped.
+// without Playwright or a browser the browser test is skipped. Set
+// STUDIO_REQUIRE_BROWSER=1 (as CI does) to fail instead of skip when the
+// browser test cannot run.
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -420,16 +422,21 @@ async function checkInteractive(browser, relocated, def) {
 }
 
 test('relocated player works offline in animation and interactive modes', async (t) => {
+  const requireBrowser = /^(1|true)$/i.test(process.env.STUDIO_REQUIRE_BROWSER ?? '');
+  const unavailable = (reason) => {
+    if (requireBrowser) assert.fail(reason);
+    t.skip(reason);
+  };
   const playwright = await loadPlaywright();
   if (!playwright?.chromium) {
-    t.skip('Playwright unavailable: set STUDIO_PLAYWRIGHT to an absolute Playwright module path');
+    unavailable('Playwright unavailable: set STUDIO_PLAYWRIGHT to an absolute Playwright module path');
     return;
   }
   let browser;
   try {
     browser = await launchChromium(playwright.chromium);
   } catch (error) {
-    t.skip(`No Chromium/Chrome available for Playwright: ${String(error?.message ?? error).split('\n')[0]}`);
+    unavailable(`No Chromium/Chrome available for Playwright: ${String(error?.message ?? error).split('\n')[0]}`);
     return;
   }
   try {

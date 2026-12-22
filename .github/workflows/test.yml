@@ -24,12 +24,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - name: Run CLI tests (Linux)
-        if: runner.os == 'Linux'
-        run: node --test tests/*.test.mjs
-      - name: Run CLI tests (Windows)
-        if: runner.os == 'Windows'
-        run: node --test tests/create.test.mjs
+      - name: Run CLI tests
+        run: node --test "tests/*.test.mjs"
 
   browser:
     name: Browser / Chrome (Linux)
@@ -50,6 +46,10 @@ jobs:
         run: ./node_modules/.bin/playwright install --with-deps chrome
       - name: Run browser checks
         run: node tests/player.mjs
+      - name: Run portability browser checks
+        env:
+          STUDIO_REQUIRE_BROWSER: '1'
+        run: node --test tests/portability.test.mjs
       - name: Upload screenshots on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
