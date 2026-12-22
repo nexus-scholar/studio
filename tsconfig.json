@@ -12,6 +12,9 @@
     "strict": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
@@ -19,5 +22,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "scripts/**/*.mts", "tests/**/*.mts"]
+  "include": ["src/**/*.ts", "scripts/**/*.mts", "tests/**/*.mts", "tests/**/*.d.ts"]
 }

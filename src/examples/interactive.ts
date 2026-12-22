@@ -7,7 +7,7 @@
  */
 import type { InteractiveScene, Player } from '../player';
 import { queryRequired } from './dom';
-import { mountPlayer } from './studio';
+import { mountPlayer, publishPlayer } from './studio';
 
 const HOME = { x: 50, y: 50 } as const;
 const ARROW_STEP = 2;
@@ -120,7 +120,7 @@ export function startInteractiveExample(): Player {
       exitFullscreen: 'الْخُرُوجُ مِنْ مِلْءِ الشَّاشَةِ',
     },
   });
-  window.player = player;
+  publishPlayer(player);
   return player;
 }
 

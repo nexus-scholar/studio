@@ -5,6 +5,7 @@ import type {
   GuidedCheckpointSnapshot,
   GuidedEngine,
 } from './artifacts.mts';
+import type { GuidedNamespace, GuidedPanelNamespace } from '../src/guided/types';
 
 declare global {
   interface StudioSceneState {
@@ -71,8 +72,10 @@ declare global {
   interface Window {
     player: StudioPlayer;
     Studio: StudioStatic;
-    StudioGuided: StudioGuidedStatic;
-    StudioGuidedPanel: StudioGuidedPanelStatic;
+    // The guided sources own these two globals; keep the declarations here
+    // identical to src/guided/types.ts so one program can merge both.
+    StudioGuided?: GuidedNamespace;
+    StudioGuidedPanel?: GuidedPanelNamespace;
     __draws: Array<[seconds: number, reducedMotion: boolean]>;
     __scene: { pos: number; resets: number };
     sceneKeys: number;

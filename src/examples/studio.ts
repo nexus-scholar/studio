@@ -2,7 +2,7 @@
  * The classic-script surface shared by the example pages.
  *
  * The player modules type their host object without augmenting Window, so the
- * examples declare the globals their HTML loads and narrow the mount entry
+ * examples declare the global they load locally and narrow the mount entry
  * here instead of duplicating the player's types.
  */
 import type {
@@ -14,15 +14,11 @@ import type {
   StudioNamespace,
 } from '../player';
 
-declare global {
-  interface Window {
-    Studio?: StudioNamespace;
-    player?: Player;
-  }
-}
+// Loaded by the page before the example bundle: <script src=".../player.js">.
+declare const Studio: StudioNamespace | undefined;
 
 function studioMount(): NonNullable<StudioNamespace['mount']> {
-  const mount = window.Studio?.mount;
+  const mount = Studio?.mount;
   if (typeof mount !== 'function') {
     throw new Error('The Studio player script must load before this example');
   }
@@ -58,4 +54,9 @@ export function mountGuided(
     throw new Error('The guided player extension must load before this example');
   }
   return player;
+}
+
+/** Publish the transport for the page and its browser checks. */
+export function publishPlayer(player: Player): void {
+  Object.assign(globalThis, { player });
 }

@@ -9,7 +9,7 @@ import type { GuidedPacing, GuidedPlayer } from '../player';
 import { queryRequired } from './dom';
 import { GUIDED_CHECKPOINTS } from './guided-checkpoints';
 import { createTriangleScene, type TriangleElements } from './guided-triangle';
-import { mountGuided } from './studio';
+import { mountGuided, publishPlayer } from './studio';
 
 function isPacing(value: string): value is GuidedPacing {
   return value === 'selfPaced' || value === 'presenterLed';
@@ -51,7 +51,7 @@ export function startGuidedExample(): GuidedPlayer {
       checkpoints: GUIDED_CHECKPOINTS,
     },
   });
-  window.player = player;
+  publishPlayer(player);
   pacing.value = player.pacing;
 
   pacing.addEventListener('change', () => {
