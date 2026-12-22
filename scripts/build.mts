@@ -25,8 +25,18 @@ interface Target {
   format: 'esm' | 'iife';
   platform: 'node' | 'browser';
   target: 'node24' | 'es2020';
+  /**
+   * esbuild globalName. Only for entries that export a namespace and do not
+   * install their own public global.
+   */
   globalName?: string;
+  /** Export the IIFE namespace on module.exports. */
   commonjs?: boolean;
+  /**
+   * Export this global on module.exports instead. For entries that install
+   * their own public global (and therefore need no globalName).
+   */
+  commonjsGlobal?: string;
   shebang?: boolean;
 }
 
@@ -47,7 +57,6 @@ const targets: Target[] = [
     format: 'iife',
     platform: 'browser',
     target: 'es2020',
-    globalName: 'Studio',
   },
   {
     entry: 'src/guided/index.ts',
@@ -64,7 +73,6 @@ const targets: Target[] = [
     format: 'iife',
     platform: 'browser',
     target: 'es2020',
-    globalName: 'StudioGuidedPanel',
   },
   ...examples.map((name): Target => ({
     entry: `src/examples/${name}.ts`,
@@ -72,24 +80,31 @@ const targets: Target[] = [
     format: 'iife',
     platform: 'browser',
     target: 'es2020',
-    ...(name === 'motion' ? { globalName: 'StudioMotion', commonjs: true } : {}),
+    ...(name === 'motion' ? { commonjsGlobal: 'StudioMotion' } : {}),
   })),
 ];
 
 // esbuild's IIFE keeps globalName in a local variable. In a classic script that
 // variable is a browser global, but in Node's CommonJS wrapper it is
-// module-scoped: require() would return {}. The footer republishes the same
-// object on the host global and, for the entries Node tests load, on
-// module.exports. Entries use named exports, so the object keeps its API.
+// module-scoped: require() would return {}. This footer exports the namespace
+// for the entry Node tests require(). Entries that install their own global
+// (motion) need no globalName at all: their footer reuses the installed object,
+// so the browser surface stays exactly what the entry published.
 function commonjsFooter(target: Target): string | undefined {
+  if (target.commonjsGlobal) {
+    const name = target.commonjsGlobal;
+    return [
+      '(function (global) {',
+      '  if (typeof module === "object" && module && module.exports) {',
+      `    if (!global.${name}) throw new Error("${name} was not installed");`,
+      `    module.exports = global.${name};`,
+      '  }',
+      '})(typeof globalThis !== "undefined" ? globalThis : this);',
+    ].join('\n');
+  }
   if (!target.commonjs || !target.globalName) return undefined;
   const name = target.globalName;
-  return [
-    '(function (global) {',
-    `  if (global && typeof global === "object") global.${name} = ${name};`,
-    `  if (typeof module === "object" && module && module.exports) module.exports = ${name};`,
-    '})(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);',
-  ].join('\n');
+  return `if (typeof module === "object" && module && module.exports) module.exports = ${name};`;
 }
 
 async function readIfExists(file: string): Promise<string | null> {
