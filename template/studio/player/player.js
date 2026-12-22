@@ -179,7 +179,7 @@
         engine: guidedEngine,
         panel: null,
         lastSignature: null,
-        lastActive: undefined,
+        lastActive: null,
         interaction: null
       };
     }
@@ -377,14 +377,13 @@
       if (!guided || !guided.panel) return;
       var engine = guided.engine;
       var active = guidedActiveIndex();
-      var signature = guidedSignature(engine);
-      if (!focusHeading && signature === guided.lastSignature) return;
       // Nothing is open: the panel has no content to update, so timeline-only
-      // changes (scrubbing, motion) do not redraw it.
+      // changes (scrubbing, motion) neither redraw it nor build a snapshot.
       if (!focusHeading && active === null && guided.lastActive === null) {
-        guided.lastSignature = signature;
         return;
       }
+      var signature = guidedSignature(engine);
+      if (!focusHeading && signature === guided.lastSignature) return;
       var panelHadFocus = !!closestSafe(doc.activeElement, '[data-guided-panel]');
       guided.lastSignature = signature;
       guided.lastActive = active;

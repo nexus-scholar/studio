@@ -52,6 +52,15 @@ async function setPacing(page, value) {
 
 const fail = (page, name) => page.screenshot({ path: `${output}/${name}.png` }).catch(() => {});
 
+const apart = (a, b) => !!a && !!b && (
+  a.x >= b.x + b.width || b.x >= a.x + a.width ||
+  a.y >= b.y + b.height || b.y >= a.y + a.height
+);
+const assertApart = (a, b, message) => {
+  assert(a && b, `${message} (missing box)`);
+  assert(apart(a, b), message);
+};
+
 async function checkGuidedPath() {
   const { page, errors } = await open({ width: 1280, height: 720 });
   try {
@@ -98,6 +107,9 @@ async function checkGuidedPath() {
     await panelOf(page).waitFor();
     assert.equal(await panelOf(page).getAttribute('data-kind'), 'interaction');
     const apex = page.locator('#apex');
+    const interactionPanel = await panelOf(page).boundingBox();
+    assertApart(interactionPanel, await apex.boundingBox(), 'the checkpoint panel overlaps the apex');
+    assertApart(interactionPanel, await page.locator('.pacing').boundingBox(), 'the checkpoint panel overlaps the pacing control');
     await apex.focus();
     const before = await apex.boundingBox();
     await page.keyboard.press('ArrowUp');
@@ -141,18 +153,43 @@ async function checkGuidedPath() {
   }
 }
 
-async function checkNarrowPanel() {
-  const { page, errors } = await open({ width: 390, height: 844 }, true);
+async function checkPhone(label, viewport) {
+  const { page, errors } = await open(viewport, true);
   try {
+    // Reach the 6s interaction through the self-paced path.
+    await seek(page, 2);
+    await action(page, 'continue').click();
+    await seek(page, 4);
+    await option(page, 1).check();
+    await action(page, 'submit').click();
+    await action(page, 'continue').click();
     await seek(page, 6);
     await panelOf(page).waitFor();
+
     const panel = await panelOf(page).boundingBox();
     const apex = await page.locator('#apex').boundingBox();
     assert(panel && apex, 'panel and apex must be rendered');
-    const apart = panel.x >= apex.x + apex.width || apex.x >= panel.x + panel.width ||
-      panel.y >= apex.y + apex.height || apex.y >= panel.y + panel.height;
-    assert(apart, 'the checkpoint panel overlaps the apex');
-    assert(apex.y >= 0 && apex.y + apex.height <= 844, 'the apex is outside the viewport');
+    assertApart(panel, apex, 'the checkpoint panel overlaps the apex');
+    assertApart(panel, await page.locator('.pacing').boundingBox(), 'the checkpoint panel overlaps the pacing control');
+    assert(apex.y >= 0 && apex.y + apex.height <= viewport.height, 'the apex is outside the viewport');
+
+    // Touch drag completes the interaction and never advances time.
+    const target = await page.evaluate(() => {
+      const svg = document.querySelector('#scene');
+      const point = svg.createSVGPoint();
+      point.x = 240;
+      point.y = 208;
+      const client = point.matrixTransform(svg.getScreenCTM());
+      return { x: client.x, y: client.y };
+    });
+    const center = { x: apex.x + apex.width / 2, y: apex.y + apex.height / 2 };
+    const session = await page.context().newCDPSession(page);
+    const send = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await send('touchStart', [{ x: center.x, y: center.y }]);
+    await send('touchMove', [{ x: target.x, y: target.y }]);
+    await send('touchEnd', []);
+    assert(await action(page, 'continue').isEnabled(), 'touch drag never reached the interaction target');
+    assert.equal(await time(page), 6);
 
     // Destroying from inside the panel removes it and returns focus to the stage.
     await page.locator('.guided-heading').focus();
@@ -161,9 +198,50 @@ async function checkNarrowPanel() {
     assert.equal(await page.locator('nav').count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'stage');
     assert.deepEqual(errors, []);
-    console.log('Passed: narrow viewport clearance and destroy');
+    console.log('Passed:', label, 'panel clearance, touch completion and destroy');
   } catch (error) {
-    await fail(page, 'guided-narrow-failure');
+    await fail(page, `${label}-failure`);
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkStaleInteraction() {
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 }, offline: true, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.setContent('<!doctype html><main id="stage"></main>');
+    await page.addScriptTag({ path: fileURLToPath(new URL('../template/studio/player/guided.js', import.meta.url)) });
+    await page.addScriptTag({ path: fileURLToPath(new URL('../template/studio/player/player.js', import.meta.url)) });
+    const result = await page.evaluate(() => {
+      const done = [];
+      const player = Studio.mount(document.querySelector('#stage'), {
+        duration: 10,
+        draw() {},
+        beginInteraction(checkpoint, complete) { done.push(complete); }
+      }, { mode: 'animation', guided: { checkpoints: [{ at: 2, kind: 'interaction', prompt: 'Move it' }] } });
+
+      player.seek(2); // first opening
+      player.seek(0); // closes it; cleanup runs
+      player.seek(2); // second opening of the same index
+      done[0]();      // stale completion from the first opening
+      const stale = { status: player.checkpoints[0].status, canContinue: player.canContinue };
+      done[1]();      // current completion
+      const fresh = { status: player.checkpoints[0].status, canContinue: player.canContinue };
+      player.destroy();
+      return { openings: done.length, stale, fresh };
+    });
+    assert.equal(result.openings, 2);
+    assert.equal(result.stale.status, 'open');
+    assert.equal(result.stale.canContinue, false);
+    assert.equal(result.fresh.status, 'resolved');
+    assert.equal(result.fresh.canContinue, true);
+    assert.deepEqual(errors, []);
+    console.log('Passed: stale interaction completion is ignored');
+  } catch (error) {
+    await page.screenshot({ path: `${output}/stale-failure.png` }).catch(() => {});
     throw error;
   } finally {
     await page.close();
@@ -172,7 +250,9 @@ async function checkNarrowPanel() {
 
 try {
   await checkGuidedPath();
-  await checkNarrowPanel();
+  await checkPhone('portrait', { width: 390, height: 844 });
+  await checkPhone('landscape', { width: 844, height: 390 });
+  await checkStaleInteraction();
 } finally {
   await browser.close();
 }
