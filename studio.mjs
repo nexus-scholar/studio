@@ -21,10 +21,17 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 const STUDIO_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_DIR = path.join(STUDIO_DIR, 'template');
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
+const PREVIOUS_VERSION = '0.2.0';
+const GUIDED_FILES = [
+  'studio/player/guided.js',
+  'studio/player/guided-panel.js',
+  'studio/player/guided.css',
+];
 const TEMPLATE_FILES = [
   'studio/player/player.css',
   'studio/player/player.js',
+  ...GUIDED_FILES,
   'AGENTS.md',
   'PROJECT.md',
   'README.md',
@@ -36,6 +43,8 @@ const TEMPLATE_FILES = [
   '.opencode/skills/project-setup/SKILL.md',
   '.opencode/skills/story-planner/SKILL.md',
 ];
+// The 0.2 snapshot predates the guided runtime and is still accepted by doctor.
+const BASE_TEMPLATE_FILES = TEMPLATE_FILES.filter((rel) => !GUIDED_FILES.includes(rel));
 const VALUE_OPTIONS = new Map([
   ['--parent', 'parent'],
   ['--title', 'title'],
@@ -292,6 +301,16 @@ async function createProject({ name, parent, git, title, language, audience, sub
   console.log(`Created ${targetDir}`);
 }
 
+function sameFileSet(files, expected) {
+  return (
+    files.length === expected.length &&
+    new Set(files).size === files.length &&
+    expected.every((rel) => files.includes(rel))
+  );
+}
+
+// Returns the parsed manifest (or null) so doctor knows which snapshot to
+// expect on disk. Unknown versions and mismatched file lists are reported.
 async function checkVersionFile(root, problems) {
   const versionPath = path.join(root, 'studio', 'version.json');
   let parsed;
@@ -299,23 +318,35 @@ async function checkVersionFile(root, problems) {
     parsed = JSON.parse(await readFile(versionPath, 'utf8'));
   } catch {
     problems.push('Invalid: studio/version.json (invalid JSON)');
-    return;
+    return null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     problems.push('Invalid: studio/version.json (expected an object)');
-    return;
-  }
-  if (parsed.version !== VERSION) {
-    problems.push(`Invalid: studio/version.json (expected version ${VERSION})`);
+    return null;
   }
   if (!Array.isArray(parsed.files) || parsed.files.some((f) => typeof f !== 'string')) {
     problems.push('Invalid: studio/version.json (files must be an array of strings)');
-    return;
+    return { version: parsed.version, files: null };
   }
-  const unlisted = TEMPLATE_FILES.filter((rel) => !parsed.files.includes(rel));
-  if (unlisted.length > 0) {
-    problems.push(`Invalid: studio/version.json (files does not list: ${unlisted.join(', ')})`);
+  if (parsed.version !== VERSION && parsed.version !== PREVIOUS_VERSION) {
+    problems.push(
+      `Invalid: studio/version.json (expected version ${VERSION} or ${PREVIOUS_VERSION})`,
+    );
+    return { version: parsed.version, files: parsed.files };
   }
+  const expected = parsed.version === PREVIOUS_VERSION ? BASE_TEMPLATE_FILES : TEMPLATE_FILES;
+  if (!sameFileSet(parsed.files, expected)) {
+    const missing = expected.filter((rel) => !parsed.files.includes(rel));
+    const extra = parsed.files.filter((rel) => !expected.includes(rel));
+    const detail = [
+      missing.length > 0 ? `missing: ${missing.join(', ')}` : '',
+      extra.length > 0 ? `unexpected: ${extra.join(', ')}` : '',
+    ].filter(Boolean).join('; ');
+    problems.push(
+      `Invalid: studio/version.json (${parsed.version} files must match the snapshot${detail ? `: ${detail}` : ''})`,
+    );
+  }
+  return { version: parsed.version, files: parsed.files };
 }
 
 async function checkPlaceholders(root, problems) {
@@ -348,15 +379,23 @@ async function doctor(targetArg) {
       if (!dirStat) problems.push(`Missing: ${rel}/`);
       else if (!dirStat.isDirectory()) problems.push(`Invalid: ${rel}/ (expected a folder)`);
     }
+    const versionRel = 'studio/version.json';
+    const versionStat = await statOrNull(path.join(root, ...versionRel.split('/')));
+    let requiredFiles = TEMPLATE_FILES;
+    if (!versionStat) {
+      problems.push(`Missing: ${versionRel}`);
+    } else if (!versionStat.isFile()) {
+      problems.push(`Invalid: ${versionRel} (expected a file)`);
+    } else {
+      const manifest = await checkVersionFile(root, problems);
+      if (manifest?.version === PREVIOUS_VERSION) requiredFiles = BASE_TEMPLATE_FILES;
+    }
     const fileStats = new Map();
-    for (const rel of [...TEMPLATE_FILES, 'studio/version.json']) {
+    for (const rel of requiredFiles) {
       const fileStat = await statOrNull(path.join(root, ...rel.split('/')));
       fileStats.set(rel, fileStat);
       if (!fileStat) problems.push(`Missing: ${rel}`);
       else if (!fileStat.isFile()) problems.push(`Invalid: ${rel} (expected a file)`);
-    }
-    if (fileStats.get('studio/version.json')?.isFile()) {
-      await checkVersionFile(root, problems);
     }
     if (fileStats.get('PROJECT.md')?.isFile()) {
       await checkPlaceholders(root, problems);

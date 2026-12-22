@@ -25,6 +25,9 @@ const repoRoot = path.dirname(studioMjs);
 const EXPECTED_FILES = [
   'studio/player/player.css',
   'studio/player/player.js',
+  'studio/player/guided.js',
+  'studio/player/guided-panel.js',
+  'studio/player/guided.css',
   'AGENTS.md',
   'PROJECT.md',
   'README.md',
@@ -187,10 +190,10 @@ function generateAndRelocate(t, def) {
     assert.doesNotMatch(content, /(^|[^A-Za-z0-9])[A-Za-z]:[\\/]/, `${def.id}: ${rel} has an absolute Windows path`);
     assert.doesNotMatch(content, /https?:\/\//i, `${def.id}: ${rel} references a remote URL`);
   }
-  for (const rel of ['studio/player/player.js', 'studio/player/player.css']) {
+  for (const rel of EXPECTED_FILES.filter((file) => file.startsWith('studio/player/'))) {
     const template = fs.readFileSync(path.join(repoRoot, 'template', ...rel.split('/')));
     const copied = fs.readFileSync(path.join(relocated, ...rel.split('/')));
-    assert.ok(template.equals(copied), `${def.id}: relocated ${rel} must match the template player`);
+    assert.ok(template.equals(copied), `${def.id}: relocated ${rel} must match the template copy`);
   }
 
   assertDoctorOk(relocated, root);
@@ -261,10 +264,13 @@ function animationHtml(def) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synthetic animation</title>
 <link rel="stylesheet" href="studio/player/player.css">
+<link rel="stylesheet" href="studio/player/guided.css">
 <style>html,body{margin:0;height:100%}#stage{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}#t{position:absolute;inset-block-start:8px;inset-inline-start:8px;font:14px system-ui}</style>
 </head>
 <body>
 <main id="stage"><canvas></canvas><output id="t">0</output></main>
+<script src="studio/player/guided.js"></script>
+<script src="studio/player/guided-panel.js"></script>
 <script src="studio/player/player.js"></script>
 <script>
 window.__draws = [];
@@ -294,10 +300,13 @@ function interactiveHtml(def) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synthetic interactive</title>
 <link rel="stylesheet" href="studio/player/player.css">
+<link rel="stylesheet" href="studio/player/guided.css">
 <style>html,body{margin:0;height:100%}#stage{position:relative;width:100vw;height:100dvh}#point{position:absolute;inset-inline-start:16px;top:16px;width:52px;height:52px;border-radius:50%}</style>
 </head>
 <body>
 <main id="stage"><button id="point" type="button">+</button></main>
+<script src="studio/player/guided.js"></script>
+<script src="studio/player/guided-panel.js"></script>
 <script src="studio/player/player.js"></script>
 <script>
 window.__scene = { pos: 0, resets: 0 };
@@ -313,11 +322,22 @@ window.player = Studio.mount(document.querySelector('#stage'), {
 `;
 }
 
+const PLAYER_SCRIPTS = [
+  'studio/player/guided.js',
+  'studio/player/guided-panel.js',
+  'studio/player/player.js',
+];
+const PLAYER_STYLES = ['studio/player/player.css', 'studio/player/guided.css'];
+
 function assertSyntheticLocal(relocated, file) {
   const html = fs.readFileSync(path.join(relocated, file), 'utf8');
   assert.doesNotMatch(html, /https?:\/\//i, `${file} must not reference a remote URL`);
-  assert.ok(html.includes('studio/player/player.js'), `${file} must load the local player script`);
-  assert.ok(html.includes('studio/player/player.css'), `${file} must load the local player styles`);
+  for (const rel of PLAYER_SCRIPTS) {
+    assert.ok(html.includes(rel), `${file} must load the local script ${rel}`);
+  }
+  for (const rel of PLAYER_STYLES) {
+    assert.ok(html.includes(rel), `${file} must load the local stylesheet ${rel}`);
+  }
 }
 
 async function checkAnimation(browser, relocated, def) {
@@ -331,7 +351,7 @@ async function checkAnimation(browser, relocated, def) {
   page.on('request', (request) => requests.push(request.url()));
   try {
     await page.goto(pathToFileURL(path.join(relocated, file)).href);
-    await page.waitForFunction(() => window.player && window.Studio);
+    await page.waitForFunction(() => window.player && window.Studio && window.StudioGuided && window.StudioGuidedPanel);
     const nav = page.locator('nav[data-mode="animation"]');
     assert.ok(await nav.isVisible(), `${def.id} animation: controls must be visible`);
     for (const action of ['play', 'seek', 'motion', 'reset', 'fullscreen']) {
@@ -384,7 +404,7 @@ async function checkInteractive(browser, relocated, def) {
   page.on('request', (request) => requests.push(request.url()));
   try {
     await page.goto(pathToFileURL(path.join(relocated, file)).href);
-    await page.waitForFunction(() => window.player && window.Studio);
+    await page.waitForFunction(() => window.player && window.Studio && window.StudioGuided && window.StudioGuidedPanel);
     const nav = page.locator('nav[data-mode="interactive"]');
     assert.ok(await nav.isVisible(), `${def.id} interactive: controls must be visible`);
     for (const action of ['reset', 'fullscreen']) {
