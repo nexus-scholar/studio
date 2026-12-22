@@ -3,7 +3,7 @@
 [All guides](README.md) · [Previous: Guided experiences](checkpoints.md) · [Design reference](guided-experiences.md)
 
 > [!NOTE]
-> This chapter explains the **approved 0.3 behavior** and suggests how to implement it. The module boundaries and pseudocode are illustrative. For the current API, see [the 0.2 player](player.md).
+> This chapter explains the **delivered 0.3 behavior**. The module boundaries and pseudocode are illustrative; for the public API, see [the player](player.md).
 
 Suppose a participant answers a question, moves a triangle's apex and rewinds to check the original figure. You want the earlier frame to look exactly as it did before. You also want the participant's answer and their last manipulation to survive. A single playback position can't tell you all three things.
 
@@ -161,14 +161,14 @@ Keep the existing clock in the player. A small guided module could take the curr
 
 ```mermaid
 flowchart TD
-    Player["player.js · clock, controls, lifecycle"] <-->|Requested and allowed time| Guided["guided.js · proposed"]
+    Player["player.js · clock, controls, lifecycle"] <-->|Requested and allowed time| Guided["guided.js · checkpoint rules"]
     Guided --> Rules["Checkpoint order and pacing"]
     Guided --> Progress["Responses and progress"]
     Guided --> Panel["Accessible prompt panel"]
     Player -->|draw, resize, reset| Scene["Project scene"]
     Guided <-->|beginInteraction and done| Scene
     CSS["player.css"] --> Player
-    GuidedCSS["guided.css · proposed"] --> Panel
+    GuidedCSS["guided.css"] --> Panel
 ```
 
 For instance, a test could request a seek from 2 to 8 with an unresolved requirement at 4. The expected result is time 4, paused, with the relevant checkpoint active. That rule should produce the same answer for an SVG, Canvas or WebGL scene.
@@ -185,7 +185,7 @@ For instance, a test could request a seek from 2 to 8 with an unresolved require
 | 6 | Assemble the triangle experience | Complete it in both policies |
 | 7 | Include it in generated workspaces | Move a project and run it offline |
 
-The [acceptance checks](guided-experiences.md#acceptance-checks) define the behavior to verify before treating this as a working release.
+The [acceptance checks](guided-experiences.md#acceptance-checks) define the behavior to verify before treating this as a working release. All seven steps are implemented in Studio 0.3 and covered by the engine unit tests, browser checks and workspace portability tests.
 
 ## Future media integration
 
@@ -207,7 +207,7 @@ flowchart TD
     Stop -->|No| Next["Next playback step"]
 ```
 
-Three constraints are worth preserving: captions and narration can be switched independently; essential instructions remain visible without either; and a failed audio track must leave a usable experience. This is a future integration sketch. Studio 0.2 supplies no narration or caption engine.
+Three constraints are worth preserving: captions and narration can be switched independently; essential instructions remain visible without either; and a failed audio track must leave a usable experience. This is a future integration sketch. Studio 0.3 supplies no narration or caption engine.
 
 ## From one source to several formats
 
@@ -217,7 +217,7 @@ flowchart TD
     Profile --> Definition["Scene, original assets and experience definition"]
     Definition --> Player["Player and scene renderer"]
     Player --> Browser["Interactive HTML · available today"]
-    Player -.-> Guided["Guided presentation · 0.3 design"]
+    Player -.-> Guided["Guided presentation · 0.3"]
     Player -.-> Export["Future production tools"]
     Export -.-> Film["Video"]
     Export -.-> Stills["Diagrams and stills"]
@@ -235,7 +235,7 @@ From the repository root with Node.js 24:
 node --test "tests/*.test.mjs"
 ```
 
-For browser checks, make Playwright available locally and install Chrome. Run `node tests/player.mjs`. Set `STUDIO_PLAYWRIGHT` to an absolute module path if needed. Set `STUDIO_REQUIRE_BROWSER=1` when running the portability suite to make a missing browser a failure instead of a skip.
+For browser checks, make Playwright available locally and install Chrome. Run `node tests/player.mjs` and `node tests/guided-browser.mjs`. Set `STUDIO_PLAYWRIGHT` to an absolute module path if needed. Set `STUDIO_REQUIRE_BROWSER=1` when running the portability suite to make a missing browser a failure instead of a skip.
 
 Browser simulation checks layout and input handling at several screen sizes. Test physical devices, assistive technology and real participants separately before drawing conclusions about usability.
 

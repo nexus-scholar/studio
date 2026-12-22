@@ -3,7 +3,7 @@
 [All guides](README.md) · [Previous: The player](player.md) · [Next: Inside the runtime](runtime.md)
 
 > [!IMPORTANT]
-> **Approved design for 0.3.** The snippets on this page illustrate a planned API. The 0.2 player does not enforce checkpoints. For working code, start with [your first scene](first-scene.md).
+> **Implemented in Studio 0.3.** The snippets on this page match the guided API in `studio/player/guided.js`. Open the [guided triangle demo](../examples/guided.html) for working code. Continuous playback for export, audio synchronization and caption tracks remain deferred.
 
 A guided experience gives the participant control at deliberate moments. Imagine watching the triangle rise, deciding what its area will become and then moving the apex yourself. Once you finish, the animation picks up where it stopped.
 
@@ -29,7 +29,7 @@ This is why a checkpoint needs a position and a completion rule. A fixed delay a
 
 ## Author the sequence
 
-Start with the [triangle scene](first-scene.md). In the proposed API, the animation keeps its original `draw` function. A `guided` object describes where the player should pause and who controls progression.
+Start with the [triangle scene](first-scene.md). The animation keeps its original `draw` function. A `guided` object describes where the player should pause and who controls progression.
 
 ```js
 const guided = {
@@ -163,7 +163,7 @@ scene.beginInteraction = (checkpoint, done) => {
 `connectApexControls` and `renderTriangle` are placeholders for project code. The first should support dragging and keyboard movement, call the supplied function with a height in model units, and return a function that removes its listeners. The tolerance makes the target reachable without requiring an exact floating-point match.
 
 > [!TIP]
-> Check the transition back to authored motion. At 6 seconds the participant may have reached an area of 6 while the authored frame still shows 5. The proposed player redraws that frame on close. Plan a visible handoff, such as a label explaining that the original animation is resuming. If the jump is confusing, redesign the scene around a matching exit pose.
+> Check the transition back to authored motion. At 6 seconds the participant may have reached an area of 6 while the authored frame still shows 5. The player redraws that frame on close. Plan a visible handoff, such as a label explaining that the original animation is resuming. If the jump is confusing, redesign the scene around a matching exit pose.
 
 ## Choose the pacing
 
@@ -177,7 +177,7 @@ flowchart TD
     Future -.-> C["Authored waits and outcomes for export"]
 ```
 
-Both approved policies stop at checkpoints during normal playback. The difference is who may proceed.
+Both policies stop at checkpoints during normal playback. The difference is who may proceed.
 
 | Situation | `selfPaced` | `presenterLed` |
 | --- | --- | --- |

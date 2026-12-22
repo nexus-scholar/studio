@@ -10,7 +10,7 @@ The CLI uses Node.js built-ins. Once created, a project can move to another mach
 
 1. [Build your first scene](docs/first-scene.md) — create a workspace and run an eight-second SVG animation offline.
 2. [Understand the player](docs/player.md) — choose a mode, connect controls and keep gestures accessible.
-3. [Design a guided experience](docs/checkpoints.md) — follow a participant through three checkpoints in the approved 0.3 design.
+3. [Design a guided experience](docs/checkpoints.md) — follow a participant through three checkpoints with the 0.3 guided player.
 4. [Understand the runtime](docs/runtime.md) — trace state, seeking, pacing and the implementation plan.
 
 ## Create a project
@@ -28,14 +28,15 @@ Open `../optics/PROJECT.md` to set the learning goal and visual direction. Recor
 
 ## Browser player
 
-Version 0.2 includes a local CSS and JavaScript player. The scene owns the drawing and learner input. The player adds controls over the artwork.
+Version 0.3 includes a local CSS and JavaScript player with optional guided checkpoints. The scene owns the drawing and learner input. The player adds controls over the artwork.
 
-Open either example directly in a browser:
+Open an example directly in a browser:
 
 - [Canvas animation](examples/animation.html): seek through a 12-second sequence or switch between system, smooth and reduced motion.
 - [Interactive grid](examples/interactive.html): drag the point or move it with the arrow keys. The Arabic layout uses reset and fullscreen controls without a timeline.
+- [Guided triangle](examples/guided.html): pause, answer and move the apex through three checkpoints, switching between self-paced and presenter-led.
 
-The examples stay in this repository. Generated projects receive only the player files in `studio/player/`. The 0.2 checker expects the new manifest; use the 0.1 CLI for older projects.
+The examples stay in this repository. Generated projects receive only the player files in `studio/player/`. `doctor` validates both 0.2 and 0.3 workspaces; older 0.1 projects need their original CLI.
 
 ## CLI reference
 
@@ -57,18 +58,20 @@ The examples stay in this repository. Generated projects receive only the player
 Node tests run on Node 24 from the repository root:
 
 ```sh
-node --test "tests/*.test.mjs"   # CLI, template, motion, Markdown links and portability
+node --test "tests/*.test.mjs"
 ```
 
-`tests/guided.test.mjs` is included automatically when it exists. Portability tests generate disposable workspaces in the system temporary directory.
+The suite covers the CLI, templates, motion, guided checkpoints, Markdown links and portability. Portability tests generate disposable workspaces in the system temporary directory.
 
 Browser checks need Chrome and Playwright. Set `STUDIO_PLAYWRIGHT` to an absolute Playwright module path if it is installed elsewhere:
 
 ```sh
 node tests/player.mjs
 STUDIO_REQUIRE_BROWSER=1 node --test tests/portability.test.mjs
-node tests/guided-browser.mjs    # when the file exists
+node tests/guided-browser.mjs
 ```
+
+Set `STUDIO_REQUIRE_BROWSER=1` to fail instead of skipping when the portability suite cannot launch a browser.
 
 CI runs three tiers: documentation-only pull requests validate Markdown links and run the workspace generator tests (template Markdown ships to creators); code pull requests run the Node suite on Linux and the Chrome checks; pushes to `main` and manual runs also include Windows. Screenshots go into a fresh directory under `build/`.
 

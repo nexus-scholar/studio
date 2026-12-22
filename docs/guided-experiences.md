@@ -2,7 +2,7 @@
 
 [All guides](README.md) · [Illustrated walkthrough](checkpoints.md) · [Runtime diagrams](runtime.md)
 
-**Approved design for Studio 0.3.** This document specifies future behavior. The 0.2 player does not implement these options.
+**Delivered in Studio 0.3.** This document specifies the guided behavior implemented by `guided.js`, `guided-panel.js` and the player integration. Items still deferred are marked as future work below.
 
 Guided experiences add checkpoints to a seekable animation. Projects supply prompts, visual content and localized labels. A course might label its pacing choices “Student” and “Classroom”; a product demonstration might use “Explore” and “Presentation”. These labels never drive player logic.
 
@@ -98,6 +98,8 @@ An eight-second animation shows a triangle with base 4, height `h(t) = 1 + t/4` 
 11. Seek away, reset and destroy during separate interactions. Check cleanup once per interaction and ignore stale `done()` calls.
 12. Run the 0.2 regression suite without `guided`.
 
-## Decisions deferred to prototyping
+The engine unit tests, guided browser checks and workspace portability tests cover these checks where practical. Physical devices, screen readers and real participants still need manual testing.
+
+## Decisions still deferred
 
 Evaluate track markers, placement hints from the scene, reset confirmation, feedback timing and retrying older responses. Validate focus behavior with a screen reader before claiming accessibility support.
