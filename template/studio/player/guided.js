@@ -14,6 +14,9 @@
  *   complete  closed after resolution or acknowledgement
  *   skipped   closed unresolved (optional, or presenter-led continue)
  *
+ * A presenter-led reveal resolves a response and sets `revealed: true` in its
+ * snapshot. It keeps any real response and never invents a participant choice.
+ *
  * Methods return nothing; read the getters after each synchronous call.
  */
 (function (global) {
@@ -127,7 +130,7 @@
         expectedIndex: checkpoint.expectedIndex,
         fields: fields
       });
-      states.push({ status: 'pending', response: null, correct: null, attempts: 0 });
+      states.push({ status: 'pending', response: null, correct: null, attempts: 0, revealed: false });
       order.push(index);
     }
 
@@ -293,6 +296,7 @@
         states[i].response = null;
         states[i].correct = null;
         states[i].attempts = 0;
+        states[i].revealed = false;
       }
     }
 
@@ -356,7 +360,10 @@
       var state = states[active];
       if (spec.kind !== 'response') return;
       if (state.status !== 'open') return;
-      // Resolve without inventing a participant choice.
+      // Resolve without inventing a participant choice. `revealed` is the
+      // single engine-owned signal the panel renders; any real response and
+      // attempt count stay untouched.
+      state.revealed = true;
       state.status = 'resolved';
     }
 
@@ -397,6 +404,7 @@
         snapshot.response = states[i].response;
         snapshot.correct = states[i].correct;
         snapshot.attempts = states[i].attempts;
+        snapshot.revealed = states[i].revealed;
         list.push(snapshot);
       }
       return list;

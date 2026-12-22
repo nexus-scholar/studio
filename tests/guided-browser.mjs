@@ -137,11 +137,22 @@ async function checkGuidedPath() {
     assert(await action(page, 'reveal').isVisible());
     await action(page, 'reveal').click();
     assert.equal(await page.locator('[data-guided-option]:checked').count(), 0);
+    assert.equal(await page.locator('.guided-feedback').getAttribute('data-tone'), 'answer');
     assert((await page.locator('.guided-feedback').textContent()).includes(expected));
+    assert(await action(page, 'reveal').isHidden());
+    assert(await page.locator('[data-guided-option]').first().isDisabled());
     const revealed = (await progress(page))[1];
+    assert.equal(revealed.revealed, true);
     assert.equal(revealed.response, null);
     assert.equal(revealed.correct, null);
     assert(await action(page, 'continue').isEnabled());
+
+    // The reveal belongs to the engine: a pacing change keeps the answer and
+    // never resurrects the reveal button or invents a choice.
+    await setPacing(page, 'selfPaced');
+    assert(await action(page, 'reveal').isHidden());
+    assert.equal(await page.locator('[data-guided-option]:checked').count(), 0);
+    assert((await page.locator('.guided-feedback').textContent()).includes(expected));
 
     assert.deepEqual(errors, []);
     console.log('Passed: guided path, retry, keyboard interaction and presenter reveal');
