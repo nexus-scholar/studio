@@ -54,9 +54,23 @@ The examples stay in this repository. Generated projects receive only the player
 
 ## Development
 
-Run `node --test "tests/*.test.mjs"` from the repository root. The integration tests create disposable workspaces in the system temporary directory.
+Node tests run on Node 24 from the repository root:
 
-For browser checks, run `node tests/player.mjs` with Chrome and Playwright installed. Set `STUDIO_PLAYWRIGHT` to an absolute Playwright module path if installed elsewhere. Screenshots go into a fresh directory under `build/`.
+```sh
+node --test "tests/*.test.mjs"   # CLI, template, motion, Markdown links and portability
+```
+
+`tests/guided.test.mjs` is included automatically when it exists. Portability tests generate disposable workspaces in the system temporary directory.
+
+Browser checks need Chrome and Playwright. Set `STUDIO_PLAYWRIGHT` to an absolute Playwright module path if it is installed elsewhere:
+
+```sh
+node tests/player.mjs
+STUDIO_REQUIRE_BROWSER=1 node --test tests/portability.test.mjs
+node tests/guided-browser.mjs    # when the file exists
+```
+
+CI runs three tiers: documentation-only pull requests validate Markdown links and run the workspace generator tests (template Markdown ships to creators); code pull requests run the Node suite on Linux and the Chrome checks; pushes to `main` and manual runs also include Windows. Screenshots go into a fresh directory under `build/`.
 
 The generator copies an explicit list of files from [`template/`](template/). When changing that list, update the manifest and the expected file set in the tests together.
 
