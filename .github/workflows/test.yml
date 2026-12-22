@@ -46,15 +46,18 @@ jobs:
             # keep the full Windows + browser coverage.
             os_matrix='["ubuntu-latest"]'
             docs_only=true
-            if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ] || ! git diff --name-only "$BASE_SHA" "$HEAD_SHA" > changed-files.txt; then
+            if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ] || ! git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" > changed-files.txt; then
               # An unknown diff fails toward the full code suite, never docs-only.
               docs_only=false
             else
               cat changed-files.txt
               while IFS= read -r file; do
                 [ -n "$file" ] || continue
+                # Only documentation Markdown skips the code suites. Case
+                # patterns match across "/", so each directory rule also
+                # covers its nested files.
                 case "$file" in
-                  *.md|docs/*) ;;
+                  README.md|PHILOSOPHY.md|docs/*.md|template/*.md|.opencode/*.md) ;;
                   *) docs_only=false ;;
                 esac
               done < changed-files.txt
