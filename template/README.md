@@ -1,6 +1,6 @@
 # Creative workspace
 
-A small, offline-first workspace for planning and producing lessons, explainers and short videos with OpenCode. It holds instructions and a project profile, not a renderer, engine or player.
+A small, offline-first workspace for planning and producing lessons, explainers and short videos with OpenCode. A browser player is available when you need it.
 
 ## First steps
 
@@ -22,6 +22,7 @@ docs/STATE.md          restart point and production status
 assets/                your supplied material and finished art (created empty)
 content/               briefs, scripts, scenes and drafts (created empty)
 studio/version.json    scaffold metadata (created by the setup CLI)
+studio/player/         optional interactive and animation controls
 ```
 
 Put original files in `assets/` and working documents in `content/`. Keep originals unchanged.
@@ -39,7 +40,7 @@ Keep confidential media in `private/` and machine-specific paths in `.local/`. B
 - Only supplied or approved material is used. Nothing is imported from another project.
 - Nothing is generated, recorded, uploaded or published without explicit permission.
 - Everything works from local files. No accounts, dependencies or internet connection are needed to start.
-- Previews are plain files you open in a browser; the workspace does not ship an engine or player.
+- For a browser preview, load `studio/player/player.css` and `studio/player/player.js` relative to your HTML. Call `Studio.mount(root, scene, {mode: 'interactive'})` for direct exploration or use `mode: 'animation'` with `scene.duration` in seconds and `scene.draw(seconds, {reducedMotion})`. Give the root a size and `position: relative`. Keep the artwork full size beneath the controls.
 - Update `docs/STATE.md` before stopping so the next session knows where to continue.
 
 ## When something is missing
