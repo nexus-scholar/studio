@@ -1,5 +1,6 @@
 # Test tiers
-# - Documentation-only pull requests: Markdown link validation.
+# - Documentation-only pull requests: Markdown link validation plus the
+#   workspace generator tests, because template Markdown ships to creators.
 # - Code pull requests: Node suite on Linux plus Chrome checks.
 # - Pushes to main and manual runs: the full Linux + Windows matrix.
 name: Workspace tests
@@ -82,8 +83,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-      - name: Validate documentation links
-        run: node --test tests/docs.test.mjs
+      - name: Validate documentation and generated workspace
+        run: node --test tests/docs.test.mjs tests/create.test.mjs
 
   cli:
     name: Node 24 / ${{ matrix.os }}

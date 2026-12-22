@@ -70,7 +70,7 @@ STUDIO_REQUIRE_BROWSER=1 node --test tests/portability.test.mjs
 node tests/guided-browser.mjs    # when the file exists
 ```
 
-CI runs three tiers: documentation-only pull requests validate Markdown links; code pull requests run the Node suite on Linux and the Chrome checks; pushes to `main` and manual runs also include Windows. Screenshots go into a fresh directory under `build/`.
+CI runs three tiers: documentation-only pull requests validate Markdown links and run the workspace generator tests (template Markdown ships to creators); code pull requests run the Node suite on Linux and the Chrome checks; pushes to `main` and manual runs also include Windows. Screenshots go into a fresh directory under `build/`.
 
 The generator copies an explicit list of files from [`template/`](template/). When changing that list, update the manifest and the expected file set in the tests together.
 
