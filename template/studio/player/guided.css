@@ -1,0 +1,314 @@
+/*
+ * Studio guided checkpoint panel styles.
+ * Loaded alongside guided-panel.js. The panel is anchored above the transport
+ * bar inside the caller's positioned root, stays compact and scrolls itself so
+ * the scene remains visible. Logical properties mirror RTL layouts correctly.
+ */
+
+.guided-panel {
+  position: absolute;
+  z-index: 21;
+
+  /* Both insets keep notches clear in either direction; the box anchors to
+     the inline start and max-inline-size leaves the rest of the stage free. */
+  inset-inline-start: max(8px, env(safe-area-inset-left, 0px));
+  inset-inline-end: max(8px, env(safe-area-inset-right, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px) + 60px);
+
+  max-inline-size: 480px;
+  max-block-size: min(45vh, 340px);
+  overflow: auto;
+  overscroll-behavior: contain;
+
+  box-sizing: border-box;
+  padding-block: 12px;
+  padding-inline: 14px;
+
+  color: #fff;
+  background: rgba(17, 17, 17, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 16px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+
+  font-size: 0.95rem;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.guided-panel,
+.guided-panel *,
+.guided-panel *::before,
+.guided-panel *::after {
+  box-sizing: border-box;
+}
+
+.guided-panel[hidden],
+.guided-panel [hidden] {
+  display: none !important;
+}
+
+.guided-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-block-end: 4px;
+}
+
+.guided-heading {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.guided-heading:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.guided-optional {
+  flex: 0 0 auto;
+  padding-block: 0;
+  padding-inline: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.guided-prompt {
+  margin: 0 0 8px;
+  color: #f2f2f2;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.guided-prompt:empty {
+  display: none;
+}
+
+.guided-options {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.guided-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-block-start: 2px;
+}
+
+.guided-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-block-size: 44px;
+  padding-block: 6px;
+  padding-inline: 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.guided-option:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.guided-option input[type="radio"] {
+  flex: 0 0 auto;
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 2px 0 0;
+  accent-color: #fff;
+  cursor: pointer;
+}
+
+.guided-option input[type="radio"]:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.guided-option input[type="radio"]:disabled {
+  cursor: default;
+}
+
+.guided-option input[type="radio"]:disabled + .guided-option-text {
+  opacity: 0.75;
+}
+
+.guided-option-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.guided-feedback {
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.guided-feedback[data-tone="correct"] {
+  color: #b9f6c2;
+}
+
+.guided-feedback[data-tone="incorrect"] {
+  color: #ffd9a6;
+}
+
+.guided-feedback[data-tone="answer"] {
+  color: #cfe9ff;
+}
+
+.guided-task {
+  margin: 8px 0 0;
+  color: #e6e6e6;
+  font-size: 0.85rem;
+}
+
+.guided-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+
+.guided-action {
+  appearance: none;
+  -webkit-appearance: none;
+
+  min-block-size: 44px;
+  padding-block: 8px;
+  padding-inline: 16px;
+  margin: 0;
+
+  color: inherit;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.guided-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.guided-action:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.guided-action:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.guided-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.guided-action[data-guided-action="continue"] {
+  color: #111;
+  background: #fff;
+  border-color: #fff;
+}
+
+.guided-action[data-guided-action="continue"]:hover:not(:disabled) {
+  background: #e9e9e9;
+}
+
+.guided-action[data-guided-action="continue"]:disabled {
+  opacity: 0.55;
+}
+
+.guided-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Narrow screens: the transport is shorter, so sit a little lower. */
+@media (max-width: 520px) {
+  .guided-panel {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px) + 56px);
+    padding-block: 10px;
+    padding-inline: 12px;
+    border-radius: 14px;
+  }
+
+  .guided-action {
+    min-block-size: 40px;
+    padding-inline: 12px;
+  }
+}
+
+/* Short landscape viewports: trim vertical chrome. */
+@media (max-height: 420px) {
+  .guided-panel {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px) + 52px);
+    max-block-size: min(55vh, 260px);
+  }
+}
+
+/* Respect reduced motion: the panel is static, but never animate it. */
+@media (prefers-reduced-motion: reduce) {
+  .guided-panel,
+  .guided-panel * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Forced colors: keep borders and focus visible without background colors. */
+@media (forced-colors: active) {
+  .guided-panel {
+    color: CanvasText;
+    background: Canvas;
+    border: 1px solid CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .guided-action {
+    color: ButtonText;
+    border: 1px solid ButtonText;
+  }
+
+  .guided-action[data-guided-action="continue"] {
+    color: ButtonText;
+    background: ButtonFace;
+    border-color: ButtonText;
+  }
+
+  .guided-action:focus-visible,
+  .guided-heading:focus-visible,
+  .guided-option input[type="radio"]:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .guided-feedback[data-tone],
+  .guided-task,
+  .guided-prompt {
+    color: CanvasText;
+  }
+}
