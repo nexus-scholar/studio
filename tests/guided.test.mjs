@@ -102,6 +102,15 @@ test('checkpoint snapshots are defensive copies', () => {
   assert.notEqual(engine.checkpoints, engine.checkpoints);
 });
 
+test('checkpoint snapshots expose only documented fields as defensive copies', () => {
+  const metadata = { source: 'lesson-1' };
+  const engine = create({ checkpoints: [pause(2, { metadata, explain: 'because' })] }, DURATION);
+  const snapshot = engine.checkpoints[0];
+  assert.equal(snapshot.explain, 'because');
+  // Unknown nested metadata is not shared by reference or exposed.
+  assert.equal('metadata' in snapshot, false);
+});
+
 test('play opens a checkpoint at zero and continue resumes', () => {
   const engine = make([pause(0)]);
   engine.play();
@@ -290,6 +299,38 @@ test('continue after playback resumes; continue after seek or retry stays paused
   blocked.play();
   assert.equal(blocked.active, 0);
   assert.equal(blocked.playing, false);
+});
+
+test('seek while a playback checkpoint is open leaves continue paused', () => {
+  // A blocked forward seek keeps the checkpoint open but disarms auto-resume.
+  const blocked = make([pause(2), pause(4)]);
+  blocked.play();
+  blocked.tick(5);
+  assert.equal(blocked.active, 0);
+  blocked.seek(3);
+  assert.equal(blocked.time, 2);
+  assert.equal(blocked.active, 0);
+  blocked.continue();
+  assert.equal(blocked.active, null);
+  assert.equal(blocked.playing, false);
+
+  // A same-position seek is navigation too.
+  const same = make([pause(2)]);
+  same.play();
+  same.tick(5);
+  assert.equal(same.active, 0);
+  same.seek(2);
+  same.continue();
+  assert.equal(same.playing, false);
+
+  // Play while the panel is open follows the same rule.
+  const replayed = make([pause(2)]);
+  replayed.play();
+  replayed.tick(5);
+  replayed.seek(2);
+  replayed.play();
+  assert.equal(replayed.active, null);
+  assert.equal(replayed.playing, false);
 });
 
 test('responses: mismatch blocks selfPaced, retry keeps attempts, match resolves', () => {

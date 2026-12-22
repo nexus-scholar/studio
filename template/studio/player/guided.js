@@ -21,6 +21,13 @@
 
   var PACINGS = ['selfPaced', 'presenterLed'];
   var KINDS = ['pause', 'response', 'interaction'];
+  // Documented author fields exposed by the checkpoint snapshots. Unknown or
+  // nested metadata is not supported: it would be shared by reference and
+  // could be mutated through the snapshot.
+  var SNAPSHOT_FIELDS = [
+    'at', 'kind', 'prompt', 'required', 'options', 'expectedIndex',
+    'explain', 'resetsSimulation'
+  ];
 
   function has(object, key) {
     return Object.prototype.hasOwnProperty.call(object, key);
@@ -66,7 +73,6 @@
     var states = [];
     var order = [];
     var index;
-    var key;
 
     for (index = 0; index < input.length; index++) {
       var checkpoint = input[index];
@@ -103,17 +109,18 @@
         }
       }
 
-      // Snapshot the author fields now; later edits to the config must not
-      // leak into the engine or into the defensive checkpoint getter.
+      // Snapshot the supported author fields now; later edits to the config
+      // must not leak into the engine or into the defensive checkpoint getter.
       var fields = {};
-      for (key in checkpoint) {
-        if (has(checkpoint, key)) fields[key] = copyField(checkpoint[key]);
+      for (var field = 0; field < SNAPSHOT_FIELDS.length; field++) {
+        var name = SNAPSHOT_FIELDS[field];
+        if (has(checkpoint, name)) fields[name] = copyField(checkpoint[name]);
       }
       fields.required = checkpoint.required !== false;
       if (options) fields.options = options.slice();
 
       specs.push({
-        at: checkpoint.at === 0 ? 0 : checkpoint.at,
+        at: checkpoint.at,
         kind: checkpoint.kind,
         required: checkpoint.required !== false,
         options: options,
@@ -238,6 +245,9 @@
       value = clamp(value, 0, duration);
 
       playing = false;
+      // Any seek is navigation: Continue must not resume playback afterwards,
+      // even when the seek is blocked or stays at the current position.
+      openedByPlayback = false;
 
       if (value < time) {
         closeForSeek();
