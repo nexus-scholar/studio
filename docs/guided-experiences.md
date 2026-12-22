@@ -1,5 +1,7 @@
 # Guided experiences
 
+[All guides](README.md) · [Illustrated walkthrough](checkpoints.md) · [Runtime diagrams](runtime.md)
+
 **Approved design for Studio 0.3.** This document specifies future behavior. The 0.2 player does not implement these options.
 
 Guided experiences add checkpoints to a seekable animation. Projects supply prompts, visual content and localized labels. A course might label its pacing choices “Student” and “Classroom”; a product demonstration might use “Explore” and “Presentation”. These labels never drive player logic.

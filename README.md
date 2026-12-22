@@ -4,6 +4,15 @@ Studio creates independent project folders for interactive lessons and education
 
 The CLI uses Node.js built-ins. Once created, a project can move to another machine without a link back to Studio.
 
+## Guides
+
+**[Start with the visual guide](docs/README.md)** or jump to a specific task:
+
+1. [Build your first scene](docs/first-scene.md) — create a workspace and run an eight-second SVG animation offline.
+2. [Understand the player](docs/player.md) — choose a mode, connect controls and keep gestures accessible.
+3. [Design a guided experience](docs/checkpoints.md) — follow a participant through three checkpoints in the approved 0.3 design.
+4. [Understand the runtime](docs/runtime.md) — trace state, seeking, pacing and the implementation plan.
+
 ## Create a project
 
 Use Node.js 24. Git is optional unless you pass `--git`.
@@ -45,7 +54,7 @@ The examples stay in this repository. Generated projects receive only the player
 
 ## Development
 
-Run `node --test tests/create.test.mjs` from the repository root. The integration tests create disposable workspaces in the system temporary directory.
+Run `node --test "tests/*.test.mjs"` from the repository root. The integration tests create disposable workspaces in the system temporary directory.
 
 For browser checks, run `node tests/player.mjs` with Chrome and Playwright installed. Set `STUDIO_PLAYWRIGHT` to an absolute Playwright module path if installed elsewhere. Screenshots go into a fresh directory under `build/`.
 
