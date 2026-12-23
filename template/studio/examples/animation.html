@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio Starter — Animation</title>
+  <!-- Copied into content/? Adjust the player paths below. -->
+  <link rel="stylesheet" href="../player/player.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f141a;
+      --ink: #eef4fb;
+      --muted: #b7c6d8;
+      --border: #3a4b5f;
+      --focus: #ffd166;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      line-height: 1.4;
+      color: var(--ink);
+      background: radial-gradient(circle at top, #1c2a38, var(--bg) 58%);
+    }
+    .page {
+      width: min(100% - 32px, 960px);
+      margin: 24px auto;
+      display: grid;
+      gap: 12px;
+    }
+    .eyebrow {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 2vw + 1rem, 2.2rem);
+      line-height: 1.15;
+    }
+    .lede {
+      margin: 0;
+      color: var(--muted);
+      max-width: 60ch;
+    }
+    .stage {
+      position: relative;
+      overflow: hidden;
+      min-height: clamp(340px, 62dvh, 640px);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: #121a23;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+      touch-action: manipulation;
+    }
+    .stage:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 3px;
+    }
+    .stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+    }
+    @media (max-width: 640px) {
+      .page { width: min(100% - 24px, 960px); margin: 16px auto; }
+    }
+    @media (max-height: 600px) {
+      .page { margin: 0 auto; width: 100%; }
+      .page > :not(.stage) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .stage { min-height: max(340px, 100dvh); border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <p class="eyebrow">Studio starter</p>
+    <h1>Animation timeline</h1>
+    <p class="lede">A deterministic timeline you can scrub. Motion effects soften when reduced motion is active.</p>
+
+    <div id="stage" class="stage" aria-label="Animation timeline demo">
+      <canvas id="scene-canvas"></canvas>
+    </div>
+  </main>
+
+  <script src="../player/player.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      var root = document.getElementById("stage");
+      var canvas = document.getElementById("scene-canvas");
+      var ctx = canvas.getContext("2d");
+
+      var DURATION = 8;
+      var width = 0;
+      var height = 0;
+      var dpr = 1;
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+
+      function resize(w, h) {
+        width = Math.max(1, Math.floor(w));
+        height = Math.max(1, Math.floor(h));
+        dpr = window.devicePixelRatio || 1;
+        var nextW = Math.max(1, Math.floor(width * dpr));
+        var nextH = Math.max(1, Math.floor(height * dpr));
+        if (canvas.width !== nextW || canvas.height !== nextH) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
+      }
+
+      function draw(seconds, state) {
+        var t = clamp(Number(seconds) || 0, 0, DURATION);
+        var progress = t / DURATION;
+        var reduced = Boolean(state && state.reducedMotion);
+
+        if (width === 0 || height === 0) resize(root.clientWidth, root.clientHeight);
+
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+
+        // Background
+        var bg = ctx.createLinearGradient(0, 0, 0, height);
+        bg.addColorStop(0, "#182534");
+        bg.addColorStop(1, "#101821");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, width, height);
+
+        var padX = clamp(width * 0.08, 24, 72);
+        var controlClearance = 92; // keep the scene readable above the player bar
+        var cardH = 72;
+        var trackY = Math.min(height * 0.52, height - controlClearance - cardH - 48);
+        var trackLeft = padX;
+        var trackRight = width - padX;
+        var trackW = Math.max(120, trackRight - trackLeft);
+
+        // Title / status
+        ctx.fillStyle = "#eef4fb";
+        ctx.font = "700 " + clamp(width * 0.03, 18, 28) + "px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.textBaseline = "top";
+        ctx.fillText("Signal progress", padX, 24);
+
+        var phase = t < 2 ? "Prepare" : (t < 6 ? "Travel" : "Arrive");
+        ctx.fillStyle = "#b7c6d8";
+        ctx.font = "500 " + clamp(width * 0.018, 13, 16) + "px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.fillText("Phase: " + phase + "  •  " + t.toFixed(2) + "s / " + DURATION.toFixed(0) + "s", padX, 58);
+
+        // Track
+        ctx.strokeStyle = "#3a4b5f";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(trackLeft, trackY);
+        ctx.lineTo(trackRight, trackY);
+        ctx.stroke();
+
+        // Zone markers (deterministic positions)
+        var markers = [
+          { time: 0, label: "Start" },
+          { time: 4, label: "Check" },
+          { time: 8, label: "Finish" }
+        ];
+        for (var i = 0; i < markers.length; i += 1) {
+          var m = markers[i];
+          var mx = trackLeft + (m.time / DURATION) * trackW;
+          var reached = t >= m.time - 0.001;
+          ctx.fillStyle = reached ? "#7dd3b0" : "#60758d";
+          ctx.beginPath();
+          ctx.arc(mx, trackY, 7, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = reached ? "#d9f7ea" : "#9fb0c3";
+          ctx.font = "600 13px 'Avenir Next', 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(m.label, mx, trackY + 14);
+        }
+
+        // Progress fill
+        var x = trackLeft + progress * trackW;
+        ctx.strokeStyle = "#7dd3b0";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(trackLeft, trackY);
+        ctx.lineTo(x, trackY);
+        ctx.stroke();
+
+        // Moving marker: deterministic. Decorative pulse only when motion is allowed.
+        if (!reduced) {
+          var pulse = 10 + (Math.sin(t * Math.PI * 2) + 1) * 4;
+          ctx.strokeStyle = "rgba(125, 211, 176, 0.35)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(x, trackY, pulse, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#7dd3b0";
+        ctx.beginPath();
+        ctx.arc(x, trackY, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#082118";
+        ctx.beginPath();
+        ctx.arc(x, trackY, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Value card
+        var cardW = Math.min(280, width - padX * 2);
+        var cardX = padX;
+        var cardY = Math.min(trackY + 56, height - controlClearance - cardH);
+        ctx.fillStyle = "rgba(13, 20, 28, 0.72)";
+        ctx.strokeStyle = "#3a4b5f";
+        ctx.lineWidth = 1;
+        roundRect(ctx, cardX, cardY, cardW, cardH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "#b7c6d8";
+        ctx.font = "500 13px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.fillText("Current value", cardX + 14, cardY + 12);
+        ctx.fillStyle = "#eef4fb";
+        ctx.font = "700 24px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.fillText(Math.round(progress * 100) + "%", cardX + 14, cardY + 34);
+
+        ctx.fillStyle = "#9be7c8";
+        ctx.font = "500 13px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.fillText(reduced ? "Reduced motion" : "Smooth motion", cardX + 110, cardY + 40);
+
+        ctx.restore();
+      }
+
+      function roundRect(context, x, y, w, h, r) {
+        var radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      var scene = {
+        duration: DURATION,
+        draw: draw,
+        reset: function () {
+          // Drawing is driven by time; reset just returns to the start frame.
+          draw(0, { reducedMotion: lastReducedMotion });
+        },
+        resize: function (w, h) {
+          resize(w, h);
+        }
+      };
+
+      var lastReducedMotion = false;
+      var originalDraw = scene.draw;
+      scene.draw = function (seconds, state) {
+        lastReducedMotion = Boolean(state && state.reducedMotion);
+        originalDraw(seconds, state);
+      };
+
+      window.player = Studio.mount(root, scene, {
+        label: {
+          controls: "Animation controls",
+          play: "Play",
+          pause: "Pause",
+          reset: "Reset animation",
+          fullscreen: "Fullscreen",
+          exitFullscreen: "Exit fullscreen",
+          seek: "Seek timeline",
+          motion: "Motion",
+          motionAuto: "Auto",
+          motionSmooth: "Smooth",
+          motionReduced: "Reduced"
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

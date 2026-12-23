@@ -1,6 +1,6 @@
 ---
 name: Asset Builder
-description: Make or adapt reusable illustrations, props and animated scenes from the creator's own material, and add accessible controls when asked.
+description: Make or adapt illustrations, props and scenes from the creator's material, including browser scenes using the bundled player and accessible controls.
 ---
 
 # Asset builder
@@ -40,4 +40,6 @@ A creator may bring or request a prompt for an external image or video tool. You
 
 Separate time → state → draw from controls and learner progress. No accumulating per-frame mutations. Keep localized labels, narration and optional timed captions separate. Respect text direction, shaping and mixed-direction expressions.
 
-When controls or a player are requested, wrap the same scene with accessible external controls: active step, keyboard, seek, pause, restart and explicit end behavior. No autoplay audio. Class or projector slides default to immersive, optional fullscreen with exit, teacher-paced reveals and reversible steps. Respect reduced motion, avoid intercepting form keys, allow scrolling on small screens, and distinguish morph from fade. A standalone scene stays usable on its own. Verify with `lesson-publisher`.
+For a browser scene using the bundled player, follow the complete local quickstart and mode choice in `README.md`. Interactive mode gives Reset and Fullscreen; the scene owns direct input. Animation owns a timeline; guided checkpoints extend animation, not interactive mode. Test the chosen mechanism, including Reset and Fullscreen, rather than assuming controls exist.
+
+When controls are requested, provide those appropriate to the scene, including keyboard access and explicit end behavior; seek and pause apply to timed playback, not every interaction. No autoplay audio. Class or projector slides default to immersive, optional fullscreen with exit, teacher-paced reveals and reversible steps. Respect reduced motion, avoid intercepting form keys, allow scrolling on small screens, and distinguish morph from fade. A standalone scene stays usable on its own. Route delivery verification to `lesson-publisher`.

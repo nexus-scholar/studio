@@ -161,7 +161,7 @@ function isSameOrInside(root, candidate) {
 }
 
 // src/cli/manifest.ts
-var VERSION = "0.4.0";
+var VERSION = "0.5.0";
 var GUIDED_VERSION = "0.3.0";
 var LEGACY_VERSION = "0.2.0";
 var LEGACY_FILES = [
@@ -184,9 +184,16 @@ var GUIDED_FILES = [
   "studio/player/guided.css"
 ];
 var GUIDED_SNAPSHOT_FILES = [...LEGACY_FILES, ...GUIDED_FILES];
-var TEMPLATE_FILES = [...GUIDED_SNAPSHOT_FILES];
+var TEMPLATE_FILES = [
+  ...GUIDED_SNAPSHOT_FILES,
+  "studio/player/README.md",
+  "studio/examples/interactive.html",
+  "studio/examples/animation.html",
+  "studio/examples/guided.html"
+];
 var SNAPSHOTS = /* @__PURE__ */ new Map([
   [VERSION, TEMPLATE_FILES],
+  ["0.4.0", GUIDED_SNAPSHOT_FILES],
   [GUIDED_VERSION, GUIDED_SNAPSHOT_FILES],
   [LEGACY_VERSION, LEGACY_FILES]
 ]);

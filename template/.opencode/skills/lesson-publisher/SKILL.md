@@ -13,15 +13,17 @@ Check syntax, runtime errors, fonts, resources and target layouts, including por
 
 For interactive scenes and players, review the interaction, not only the visuals:
 
+- Before checking, identify the essential visual, primary action, immediate feedback and player controls. At each target viewport inspect applicable default, changed, error, success, expanded and reset states. Confirm essential elements have nonzero visible bounds and are reachable together where required, including with player overlays visible. Supplementary content may scroll; do not hide overflow or shrink text merely to pass a checker.
 - Reach every action by keyboard alone in a sensible order, with visible focus and no keyboard traps; form fields keep their keys.
 - Give controls accessible names, roles and state, and announce changing values without flooding a screen reader.
 - Provide pointer and keyboard equivalents for drag, hover and gestures; targets stay usable on touch and at 200% zoom or 320 px width.
 - Respect reduced motion and pause/stop states, avoid autoplay audio, and return focus after fullscreen or reset.
 - Test with keyboard only, the accessibility tree or a screen reader, zoom/reflow and a small touch viewport. Say what was simulated or untested; never claim conformance without an audit.
+- Verify the local scripts load, Reset and Fullscreen controls appear, and reset restores changed scene state. Exercise mode-specific seeking, retry and rewind where applicable. Inspect actual viewport images as well as measurements. When portability is required, test a copy of the whole workspace without the original checkout or dependencies.
 
 For a video, inspect decoded frames and audio, including any prediction hold, cover, final question and platform overlays. Check muted first. Record evidence and outstanding issues. For confirmed posts, compare same-age, same-platform observations and return one change to test. Do not infer retention from view counts.
 
-When authorized to update the project's status record, change only the relevant entry in `docs/STATE.md`. Record path, tool, asset provenance and actual status. Distinguish simulated devices from hardware, technical checks from listening, and review from owner approval.
+When authorized to update the project's status record, change only the relevant entry in `docs/STATE.md`. Record path, tool, asset provenance and actual status. Separately report simulated devices, physical hardware, screen-reader testing, moved-copy portability and owner approval, including any not tested. Distinguish technical audio checks from listening.
 
 Check that required scripts, assets and fonts are available in the delivery format; accurately disclose any CDN or internet dependency. If a separate player was requested, package it together with the unchanged standalone animation. Never claim offline support or commercial-use clearance without checking every dependency. Do not remove unrelated files or stop a user-owned server.
 

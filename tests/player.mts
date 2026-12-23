@@ -278,6 +278,52 @@ async function checkKeyboardFocusRegressions(): Promise<void> {
   }
 }
 
+async function checkTemplateExample(
+  mode: 'animation' | 'interactive',
+  width: number,
+  height: number,
+  touch: boolean,
+): Promise<void> {
+  const source = new URL(`../template/studio/examples/${mode}.html`, import.meta.url);
+  const { page, errors } = await openPage(browser, {
+    viewport: { width, height },
+    hasTouch: touch,
+  });
+  const action = (name: string): Locator => page.locator(`[data-action="${name}"]`);
+  try {
+    await page.goto(source.href);
+    assert.equal(await page.evaluate(() => typeof player), 'object');
+    const stage = await box(page.locator('#stage'));
+    assert(stage.width > 0 && stage.height > 0);
+    assert(stage.y + stage.height <= height, `Starter extends below ${height}px`);
+    await action('reset').waitFor({ state: 'visible' });
+    await action('fullscreen').waitFor({ state: 'visible' });
+    await screenshotTo(page, output, `template-${mode}-${width}-start`);
+
+    if (mode === 'animation') {
+      await action('play').click();
+      assert.equal(await page.evaluate(() => player.playing), true);
+      await action('play').click();
+      assert.equal(await page.evaluate(() => player.playing), false);
+      await action('reset').click();
+      assert.equal(await page.evaluate(() => player.time), 0);
+    } else {
+      await page.locator('[data-choice="Build"]').press('Enter');
+      assert.equal(await page.locator('[data-choice="Build"]').getAttribute('aria-pressed'), 'true');
+      await action('reset').click();
+      assert.equal(await page.locator('[data-choice="Plan"]').getAttribute('aria-pressed'), 'true');
+    }
+
+    assert.deepEqual(errors, []);
+    console.log('Passed: template', mode, width, height);
+  } catch (error) {
+    await bestEffortScreenshot(page, output, `template-${mode}-${width}-failure`);
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
 try {
   const viewports: ReadonlyArray<readonly [number, number, boolean]> = [
     [1280, 720, false],
@@ -290,6 +336,12 @@ try {
     }
   }
   await checkKeyboardFocusRegressions();
+
+  for (const mode of ['animation', 'interactive'] as const) {
+    for (const [width, height, touch] of viewports) {
+      await checkTemplateExample(mode, width, height, touch);
+    }
+  }
 } finally {
   await browser.close();
 }

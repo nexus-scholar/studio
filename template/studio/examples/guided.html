@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio Starter — Guided</title>
+  <!-- Copied into content/? Adjust the player paths below. -->
+  <link rel="stylesheet" href="../player/player.css">
+  <link rel="stylesheet" href="../player/guided.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f141a;
+      --ink: #eef4fb;
+      --muted: #b7c6d8;
+      --border: #3a4b5f;
+      --focus: #ffd166;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      line-height: 1.4;
+      color: var(--ink);
+      background: radial-gradient(circle at top, #1c2a38, var(--bg) 58%);
+    }
+    .page {
+      width: min(100% - 32px, 960px);
+      margin: 24px auto;
+      display: grid;
+      gap: 12px;
+    }
+    .eyebrow {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 2vw + 1rem, 2.2rem);
+      line-height: 1.15;
+    }
+    .lede {
+      margin: 0;
+      color: var(--muted);
+      max-width: 60ch;
+    }
+    .stage {
+      position: relative;
+      overflow: hidden;
+      min-height: clamp(360px, 64dvh, 680px);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: #121a23;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+      touch-action: manipulation;
+    }
+    .stage:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 3px;
+    }
+    .stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+    }
+    @media (max-width: 640px) {
+      .page { width: min(100% - 24px, 960px); margin: 16px auto; }
+    }
+    @media (max-height: 600px) {
+      .page { margin: 0 auto; width: 100%; }
+      .page > :not(.stage) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .stage { min-height: max(360px, 100dvh); border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <p class="eyebrow">Studio starter</p>
+    <h1>Guided checkpoint</h1>
+    <p class="lede">Playback pauses at a checkpoint. Answer the question, then continue when you are ready.</p>
+
+    <div id="stage" class="stage" aria-label="Guided checkpoint demo">
+      <canvas id="scene-canvas"></canvas>
+    </div>
+  </main>
+
+  <script src="../player/guided.js"></script>
+  <script src="../player/guided-panel.js"></script>
+  <script src="../player/player.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      var root = document.getElementById("stage");
+      var canvas = document.getElementById("scene-canvas");
+      var ctx = canvas.getContext("2d");
+
+      var DURATION = 8;
+      var CHECKPOINT_AT = 4;
+      var width = 0;
+      var height = 0;
+      var dpr = 1;
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+
+      function resize(w, h) {
+        width = Math.max(1, Math.floor(w));
+        height = Math.max(1, Math.floor(h));
+        dpr = window.devicePixelRatio || 1;
+        var nextW = Math.max(1, Math.floor(width * dpr));
+        var nextH = Math.max(1, Math.floor(height * dpr));
+        if (canvas.width !== nextW || canvas.height !== nextH) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
+      }
+
+      function draw(seconds, state) {
+        var t = clamp(Number(seconds) || 0, 0, DURATION);
+        var progress = t / DURATION;
+        var reduced = Boolean(state && state.reducedMotion);
+
+        if (width === 0 || height === 0) resize(root.clientWidth, root.clientHeight);
+
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+
+        // Background
+        var bg = ctx.createLinearGradient(0, 0, 0, height);
+        bg.addColorStop(0, "#182534");
+        bg.addColorStop(1, "#101821");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, width, height);
+
+        var padX = clamp(width * 0.08, 24, 72);
+        var controlClearance = 96; // reserve space for transport + guided panel area
+        var cardH = 78;
+        var trackY = Math.min(height * 0.48, height - controlClearance - cardH - 48);
+        var trackLeft = padX;
+        var trackRight = width - padX;
+        var trackW = Math.max(120, trackRight - trackLeft);
+
+        // Title / status
+        ctx.fillStyle = "#eef4fb";
+        ctx.font = "700 " + clamp(width * 0.03, 18, 28) + "px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.textBaseline = "top";
+        ctx.fillText("Gather and decide", padX, 24);
+
+        var phase = t === CHECKPOINT_AT ? "Checkpoint" :
+          t < CHECKPOINT_AT ? "Step 1: gather" : (t < DURATION ? "Step 2: decide" : "Complete");
+        ctx.fillStyle = "#b7c6d8";
+        ctx.font = "500 " + clamp(width * 0.018, 13, 16) + "px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.fillText(phase + "  •  " + t.toFixed(2) + "s / " + DURATION.toFixed(0) + "s", padX, 58);
+
+        // Track
+        ctx.strokeStyle = "#3a4b5f";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(trackLeft, trackY);
+        ctx.lineTo(trackRight, trackY);
+        ctx.stroke();
+
+        // Checkpoint and end markers
+        var markers = [
+          { time: 0, label: "Start" },
+          { time: CHECKPOINT_AT, label: "Checkpoint" },
+          { time: DURATION, label: "Done" }
+        ];
+        for (var i = 0; i < markers.length; i += 1) {
+          var m = markers[i];
+          var mx = trackLeft + (m.time / DURATION) * trackW;
+          var reached = t >= m.time - 0.001;
+          var isCheckpoint = m.time === CHECKPOINT_AT;
+          ctx.fillStyle = reached ? "#7dd3b0" : "#60758d";
+          ctx.beginPath();
+          ctx.arc(mx, trackY, isCheckpoint ? 9 : 7, 0, Math.PI * 2);
+          ctx.fill();
+          if (isCheckpoint) {
+            ctx.strokeStyle = reached ? "#d9f7ea" : "#93a7bc";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = reached ? "#d9f7ea" : "#9fb0c3";
+          ctx.font = "600 13px 'Avenir Next', 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(m.label, mx, trackY + 16);
+        }
+
+        // Progress fill
+        var x = trackLeft + progress * trackW;
+        ctx.strokeStyle = "#7dd3b0";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(trackLeft, trackY);
+        ctx.lineTo(x, trackY);
+        ctx.stroke();
+
+        // Moving marker (deterministic). Decorative pulse only when motion is allowed.
+        if (!reduced) {
+          var pulse = 10 + (Math.sin(t * Math.PI * 2) + 1) * 4;
+          ctx.strokeStyle = "rgba(125, 211, 176, 0.35)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(x, trackY, pulse, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#7dd3b0";
+        ctx.beginPath();
+        ctx.arc(x, trackY, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#082118";
+        ctx.beginPath();
+        ctx.arc(x, trackY, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Status card
+        var cardW = Math.min(340, width - padX * 2);
+        var cardX = padX;
+        var cardY = Math.min(trackY + 64, height - controlClearance - cardH);
+        ctx.fillStyle = "rgba(13, 20, 28, 0.72)";
+        ctx.strokeStyle = "#3a4b5f";
+        ctx.lineWidth = 1;
+        roundRect(ctx, cardX, cardY, cardW, cardH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "#b7c6d8";
+        ctx.font = "500 13px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.fillText("What happens at the checkpoint", cardX + 14, cardY + 12);
+        ctx.fillStyle = "#eef4fb";
+        ctx.font = "600 16px 'Avenir Next', 'Segoe UI', sans-serif";
+        var note = t < CHECKPOINT_AT ? "A question is coming up." :
+          t === CHECKPOINT_AT ? "Halfway through the flow." : "You passed the checkpoint.";
+        ctx.fillText(note, cardX + 14, cardY + 36);
+        ctx.fillStyle = "#9be7c8";
+        ctx.font = "500 12px 'Avenir Next', 'Segoe UI', sans-serif";
+        ctx.fillText(reduced ? "Reduced motion" : "Smooth motion", cardX + 14, cardY + 58);
+
+        ctx.restore();
+      }
+
+      function roundRect(context, x, y, w, h, r) {
+        var radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      var scene = {
+        duration: DURATION,
+        draw: draw,
+        reset: function () {
+          // Time-driven scene: the player restores the start frame after reset.
+        },
+        resize: function (w, h) {
+          resize(w, h);
+        }
+      };
+
+      window.player = Studio.mount(root, scene, {
+        label: {
+          controls: "Guided demo controls",
+          play: "Play",
+          pause: "Pause",
+          reset: "Reset demo",
+          fullscreen: "Fullscreen",
+          exitFullscreen: "Exit fullscreen",
+          seek: "Seek timeline",
+          motion: "Motion",
+          motionAuto: "Auto",
+          motionSmooth: "Smooth",
+          motionReduced: "Reduced",
+          // Guided panel labels (passed through to StudioGuidedPanel).
+          checkpointOf: "Checkpoint {current} of {total}",
+          options: "Answer options",
+          submit: "Submit answer",
+          retry: "Try again",
+          reveal: "Show answer",
+          continue: "Continue",
+          correct: "Correct.",
+          incorrect: "Not quite. Try again.",
+          answer: "Answer: {answer}",
+          revealed: "The answer has been revealed.",
+          task: "Complete the task in the scene.",
+          optional: "Optional"
+        },
+        guided: {
+          pacing: "selfPaced",
+          checkpoints: [
+            {
+              at: CHECKPOINT_AT,
+              kind: "response",
+              prompt: "When the marker reaches the middle checkpoint, which step comes next?",
+              options: ["Step 1: gather", "Step 2: decide", "Start over"],
+              expectedIndex: 1,
+              explain: "The checkpoint marks the handoff: after gathering, the next step is to decide."
+            }
+          ]
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

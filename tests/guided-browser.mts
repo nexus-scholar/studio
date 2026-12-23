@@ -12,6 +12,7 @@ import {
   loadPlaywright,
   openPage,
   screenshotDir,
+  screenshotTo,
   touchDrag,
   type Box,
 } from './browser-harness.mts';
@@ -465,6 +466,52 @@ async function checkIframePanel(): Promise<void> {
   }
 }
 
+async function checkTemplateGuided(
+  width: number,
+  height: number,
+  touch: boolean,
+): Promise<void> {
+  const source = new URL('../template/studio/examples/guided.html', import.meta.url);
+  const { page, errors } = await openPage(browser, {
+    viewport: { width, height },
+    hasTouch: touch,
+  });
+  const transport = (name: string) => page.locator(`[data-action="${name}"]`);
+  try {
+    await page.goto(source.href);
+    assert.equal(await page.evaluate(() => typeof player), 'object');
+    const stage = await box(page.locator('#stage'));
+    assert(stage.width > 0 && stage.height > 0);
+    assert(stage.y + stage.height <= height, `Starter extends below ${height}px`);
+    await transport('reset').waitFor({ state: 'visible' });
+    await screenshotTo(page, output, `template-guided-${width}-start`);
+
+    const play = transport('play');
+    await play.click();
+    assert.equal(await page.evaluate(() => player.playing), true);
+    await play.click();
+    assert.equal(await page.evaluate(() => player.playing), false);
+    await page.evaluate(() => player.seek(7));
+    assert.equal(await time(page), 4);
+    await option(page, 0).check();
+    await action(page, 'submit').click();
+    assert(await action(page, 'continue').isDisabled());
+    await action(page, 'retry').click();
+    await option(page, 1).check();
+    await action(page, 'submit').click();
+    await action(page, 'continue').click();
+    await transport('reset').click();
+    assert.equal(await page.evaluate(() => player.time), 0);
+    assert.deepEqual(errors, []);
+    console.log('Passed: template guided', width, height);
+  } catch (error) {
+    await bestEffortScreenshot(page, output, `template-guided-${width}-failure`);
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
 try {
   await checkGuidedPath();
   await checkPhone('portrait', { width: 390, height: 844 });
@@ -472,6 +519,14 @@ try {
   await checkStaleInteraction();
   await checkInvalidGuidedRemount();
   await checkIframePanel();
+
+  for (const [width, height, touch] of [
+    [1280, 720, false],
+    [390, 844, true],
+    [844, 390, true],
+  ] as const) {
+    await checkTemplateGuided(width, height, touch);
+  }
 } finally {
   await browser.close();
 }

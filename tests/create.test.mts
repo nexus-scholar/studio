@@ -473,10 +473,9 @@ test('doctor validates 0.3.0 workspaces against the guided file list', (t) => {
   fs.mkdirSync(parent);
   const projectDir = createOk({ name: 'Guided-Project', parent, cwd: root });
 
-  // 0.4 ships exactly the 0.3 file set, so relabelling is a real 0.3 workspace.
   writeManifest(projectDir, {
     version: GUIDED_VERSION,
-    files: [...TEMPLATE_FILES],
+    files: [...SNAPSHOTS.get(GUIDED_VERSION)!],
   });
   assertDoctorOk(projectDir);
 
@@ -510,7 +509,7 @@ test('doctor accepts every supported manifest snapshot', (t) => {
   }
 });
 
-test('doctor rejects a broken 0.4.0 manifest merely relabelled as 0.2.0', (t) => {
+test('doctor rejects a broken current manifest merely relabelled as 0.2.0', (t) => {
   const root = makeTempRoot(t);
   const parent = path.join(root, 'parent');
   fs.mkdirSync(parent);
@@ -520,7 +519,7 @@ test('doctor rejects a broken 0.4.0 manifest merely relabelled as 0.2.0', (t) =>
   manifest.files = manifest.files.filter((rel) => rel !== 'studio/player/guided.css');
   writeManifest(projectDir, manifest);
   const broken = runStudio(['doctor', projectDir], { cwd: root });
-  assert.notEqual(broken.status, 0, 'a 0.4.0 manifest missing guided.css must fail');
+  assert.notEqual(broken.status, 0, 'a current manifest missing guided.css must fail');
 
   manifest.version = LEGACY_VERSION;
   writeManifest(projectDir, manifest);

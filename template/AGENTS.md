@@ -9,4 +9,6 @@ Read `PROJECT.md` and `docs/STATE.md` before any creative work. Use `project-set
 - Keep sources, originals and licenses intact. Note where each asset came from.
 - Record production status in `docs/STATE.md` before handing off: decisions, changed paths, evidence, open questions and next action. Separate browser simulation from physical tests, technical checks from listening, and drafts from approvals.
 
-`story-planner`, `asset-builder` and `lesson-publisher` cover planning, making and checking. `lesson-designer` is a read-only reviewer. Skill names are optional for the creator; a plain request is enough.
+Route on demand: `project-setup` for missing project essentials; `story-planner` for a plan or critique; `asset-builder` for assets or a browser scene using the bundled player; `lesson-publisher` for delivery checks. Load the relevant skill instructions before doing that work. `lesson-designer` is an optional read-only reviewer, not an approval. The creator need not name a skill.
+
+Batch independent reads and checks when practical; keep dependent work ordered. Parallel agents require authorization, clear non-overlapping ownership and integration of their results. Verify claims against the actual workspace and report skipped checks.

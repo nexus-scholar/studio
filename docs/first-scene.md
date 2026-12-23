@@ -1,6 +1,8 @@
 # 1. Build your first scene
 
-[All guides](README.md) · **Studio 0.4** · [Next: The player](player.md)
+[All guides](README.md) · **Studio 0.5** · [Next: The player](player.md)
+
+Already have a new workspace? Open `studio/examples/animation.html` directly in your browser to try the controls. The [workspace quickstart](../template/studio/player/README.md) explains how to adapt a starter.
 
 In this tutorial you'll animate a triangle with a fixed base of four units. After eight seconds its height will have grown from one to three units. You'll also be able to seek to any frame and check the area yourself.
 
