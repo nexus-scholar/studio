@@ -145,6 +145,8 @@ jobs:
         run: node tests/player.mts
       - name: Run guided browser checks
         run: node tests/guided-browser.mts
+      - name: Verify offline scene checks
+        run: node tests/check-scene.mts
       - name: Run portability browser checks
         env:
           STUDIO_REQUIRE_BROWSER: '1'

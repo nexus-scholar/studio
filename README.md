@@ -68,7 +68,8 @@ npm run check  # typecheck, verify generated files, run the tests
 | `npm run build:check` | Fail if any generated file is stale |
 | `npm run typecheck` | Check `src/`, `scripts/` and `tests/` with `tsc` |
 | `npm test` | Run `node --test "tests/*.test.mts"` |
-| `npm run test:browser` | Run the Chrome checks in `tests/player.mts` and `tests/guided-browser.mts` |
+| `npm run test:browser` | Run the player, guided and scene verifier browser suites |
+| `npm run check:scene -- path/to/scene.html` | [Check a local scene](docs/check-scene.md) at three viewport sizes |
 | `npm run test:portability` | Run the workspace portability suite |
 | `npm run check` | `typecheck` + `build:check` + `test` |
 
