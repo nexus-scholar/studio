@@ -1,7 +1,7 @@
 // Versioned workspace manifest. create writes the current version; doctor
 // accepts every snapshot listed here so older projects keep working.
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 export const GUIDED_VERSION = '0.3.0';
 export const LEGACY_VERSION = '0.2.0';
 
@@ -36,14 +36,20 @@ export const GUIDED_SNAPSHOT_FILES: readonly string[] = [...LEGACY_FILES, ...GUI
 
 // The current allowlist copied by create. It is explicit on purpose: template/
 // is never walked recursively, so every generated file must be listed here.
-// 0.4 adds no generated files over 0.3.
-export const TEMPLATE_FILES: readonly string[] = [...GUIDED_SNAPSHOT_FILES];
+export const TEMPLATE_FILES: readonly string[] = [
+  ...GUIDED_SNAPSHOT_FILES,
+  'studio/player/README.md',
+  'studio/examples/interactive.html',
+  'studio/examples/animation.html',
+  'studio/examples/guided.html',
+];
 
 // Manifests accepted by doctor, keyed by the version recorded in
 // studio/version.json. Older snapshots stay frozen when a release adds files,
 // and a release that only changes the CLI keeps the previous file set.
 export const SNAPSHOTS: ReadonlyMap<string, readonly string[]> = new Map([
   [VERSION, TEMPLATE_FILES],
+  ['0.4.0', GUIDED_SNAPSHOT_FILES],
   [GUIDED_VERSION, GUIDED_SNAPSHOT_FILES],
   [LEGACY_VERSION, LEGACY_FILES],
 ]);

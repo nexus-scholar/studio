@@ -28,7 +28,7 @@ Open `../optics/PROJECT.md` to set the learning goal and visual direction. Recor
 
 ## Browser player
 
-Version 0.4 includes a local CSS and JavaScript player with optional guided checkpoints. The scene owns the drawing and learner input. The player adds controls over the artwork.
+Studio includes a local CSS and JavaScript player with optional guided checkpoints. The scene owns the drawing and direct input. The player adds controls over the artwork.
 
 Open an example directly in a browser:
 
@@ -36,7 +36,7 @@ Open an example directly in a browser:
 - [Interactive grid](examples/interactive.html): drag the point or move it with the arrow keys. The Arabic layout uses reset and fullscreen controls without a timeline.
 - [Guided triangle](examples/guided.html): pause, answer and move the apex through three checkpoints, switching between self-paced and presenter-led.
 
-The examples stay in this repository. Generated projects receive only the player files in `studio/player/`. `doctor` validates 0.2, 0.3 and 0.4 workspaces; older 0.1 projects need their original CLI.
+The full examples stay in this repository. Each new 0.5 workspace includes a [player quickstart](template/studio/player/README.md) and three small offline starters in `studio/examples/`. Open `interactive.html` for direct manipulation, `animation.html` for timed playback or `guided.html` for checkpoints. `doctor` validates 0.2 through 0.5 workspaces; older 0.1 projects need their original CLI.
 
 ## CLI reference
 

@@ -1,6 +1,6 @@
 # 2. Understand the player
 
-[All guides](README.md) · [Previous: Your first scene](first-scene.md) · **Studio 0.4**
+[All guides](README.md) · [Previous: Your first scene](first-scene.md) · **Studio 0.5**
 
 When you press the right arrow, should the animation jump forward five seconds, or should the selected point move a little to the right? Both are useful. The answer depends on **who owns the input**.
 
@@ -135,7 +135,7 @@ This is a picture of responsibilities, from the participant down to the data. On
  └─────────────────────────────────────────┘
 ```
 
-For example, the triangle's height drives both the picture and the area label. That label belongs to the scene. An optional transcription of a spoken explanation would belong to a caption layer. Studio 0.4 leaves captions to the project.
+For example, the triangle's height drives both the picture and the area label. That label belongs to the scene. An optional transcription of a spoken explanation would belong to a caption layer. Studio leaves captions to the project.
 
 ## Player reference
 

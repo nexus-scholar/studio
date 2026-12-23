@@ -42,7 +42,7 @@ Each `create` command copies a versioned set of files. The copy belongs to the n
 
 ```mermaid
 flowchart TD
-    Template["Studio 0.4 template"] --> A["Geometry workspace"]
+    Template["Studio 0.5 template"] --> A["Geometry workspace"]
     Template --> B["Museum workspace"]
     Template --> C["Product workspace"]
     A --> A1["Local player + triangle scene"]

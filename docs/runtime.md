@@ -3,7 +3,7 @@
 [All guides](README.md) · [Previous: Guided experiences](checkpoints.md) · [Design reference](guided-experiences.md)
 
 > [!NOTE]
-> This chapter explains the **delivered 0.3 behavior**, unchanged in 0.4. The module boundaries and pseudocode are illustrative; for the public API, see [the player](player.md).
+> This chapter explains the **delivered 0.3 behavior**, unchanged through 0.5. The module boundaries and pseudocode are illustrative; for the public API, see [the player](player.md).
 
 Suppose a participant answers a question, moves a triangle's apex and rewinds to check the original figure. You want the earlier frame to look exactly as it did before. You also want the participant's answer and their last manipulation to survive. A single playback position can't tell you all three things.
 

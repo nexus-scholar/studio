@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio Starter — Interactive</title>
+  <!-- Copied into content/? Adjust the player paths below. -->
+  <link rel="stylesheet" href="../player/player.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f141a;
+      --surface: #18212b;
+      --surface-2: #223041;
+      --ink: #eef4fb;
+      --muted: #b7c6d8;
+      --accent: #7dd3b0;
+      --accent-ink: #082118;
+      --border: #3a4b5f;
+      --focus: #ffd166;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      line-height: 1.4;
+      color: var(--ink);
+      background: radial-gradient(circle at top, #1c2a38, var(--bg) 58%);
+    }
+    .page {
+      width: min(100% - 32px, 960px);
+      margin: 24px auto;
+      display: grid;
+      gap: 12px;
+    }
+    .eyebrow {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 2vw + 1rem, 2.2rem);
+      line-height: 1.15;
+    }
+    .lede {
+      margin: 0;
+      color: var(--muted);
+      max-width: 60ch;
+    }
+    .stage {
+      position: relative;
+      overflow: hidden;
+      min-height: clamp(340px, 62dvh, 640px);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: linear-gradient(180deg, #1a2633, #121a23);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+    }
+    .stage:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 3px;
+    }
+    /* Controls clearance: keep interactive content above the player bar. */
+    .scene {
+      min-height: inherit;
+      padding: 24px 24px 88px;
+      display: grid;
+      align-content: center;
+      gap: 20px;
+    }
+    .status {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px 16px;
+    }
+    .status-label {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .status-value {
+      margin: 0;
+      font-size: clamp(1.25rem, 1.5vw + 1rem, 2rem);
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .status-note {
+      margin: 0;
+      color: var(--muted);
+      flex-basis: 100%;
+    }
+    .choices {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+    .choices legend {
+      padding: 0;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .choice {
+      appearance: none;
+      min-height: 56px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+    }
+    .choice:hover { background: var(--surface-2); }
+    .choice:active { transform: translateY(1px); }
+    .choice[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: #b7ecd8;
+    }
+    .choice:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+    .meter {
+      height: 14px;
+      border-radius: 999px;
+      background: #0d131a;
+      border: 1px solid #314155;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 33%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #4fbf95, #9be7c8);
+      transition: width 160ms ease;
+    }
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    @media (max-width: 640px) {
+      .page { width: min(100% - 24px, 960px); margin: 16px auto; }
+      .scene { padding: 18px 16px 88px; }
+      .choices { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .choice, .meter-fill { transition: none; }
+    }
+    @media (max-height: 600px) {
+      .page { margin: 0 auto; width: 100%; }
+      .page > :not(.stage) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .stage { min-height: max(340px, 100dvh); border-radius: 0; }
+      .scene { min-height: 0; padding: 16px 24px 76px; gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <p class="eyebrow">Studio starter</p>
+    <h1>Interactive choice</h1>
+    <p class="lede">Pick a mode. The display updates immediately, and Reset returns to the starting state.</p>
+
+    <div id="stage" class="stage" aria-label="Interactive choice demo">
+      <div class="scene">
+        <div class="status" aria-live="polite">
+          <p class="status-label">Current mode</p>
+          <p class="status-value" id="status-value">Plan</p>
+          <p class="status-note" id="status-note">Outline the work before making changes.</p>
+        </div>
+
+        <fieldset class="choices" aria-label="Mode">
+          <legend>Choose a mode</legend>
+          <button type="button" class="choice" data-choice="Plan" aria-pressed="true">Plan</button>
+          <button type="button" class="choice" data-choice="Build" aria-pressed="false">Build</button>
+          <button type="button" class="choice" data-choice="Review" aria-pressed="false">Review</button>
+        </fieldset>
+
+        <div class="meter" aria-hidden="true">
+          <div class="meter-fill" id="meter-fill"></div>
+        </div>
+
+        <p class="hint">Tip: use Tab to reach the controls, then press R to reset or F for fullscreen.</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="../player/player.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      var root = document.getElementById("stage");
+      var valueEl = document.getElementById("status-value");
+      var noteEl = document.getElementById("status-note");
+      var meterEl = document.getElementById("meter-fill");
+      var buttons = Array.prototype.slice.call(root.querySelectorAll("[data-choice]"));
+
+      var NOTES = {
+        Plan: "Outline the work before making changes.",
+        Build: "Make the smallest change that solves the problem.",
+        Review: "Check the result against the original goal."
+      };
+      var LEVELS = { Plan: 33, Build: 66, Review: 100 };
+      var DEFAULT_CHOICE = "Plan";
+      var state = { choice: DEFAULT_CHOICE };
+
+      function render() {
+        valueEl.textContent = state.choice;
+        noteEl.textContent = NOTES[state.choice];
+        meterEl.style.width = LEVELS[state.choice] + "%";
+        for (var i = 0; i < buttons.length; i += 1) {
+          var selected = buttons[i].getAttribute("data-choice") === state.choice;
+          buttons[i].setAttribute("aria-pressed", selected ? "true" : "false");
+        }
+      }
+
+      root.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-choice]");
+        if (!button || !root.contains(button)) return;
+        var choice = button.getAttribute("data-choice");
+        if (!Object.prototype.hasOwnProperty.call(NOTES, choice)) return;
+        state.choice = choice;
+        render();
+      });
+
+      var scene = {
+        reset: function () {
+          state.choice = DEFAULT_CHOICE;
+          render();
+        }
+      };
+
+      render();
+
+      window.player = Studio.mount(root, scene, {
+        mode: "interactive",
+        label: {
+          controls: "Demo controls",
+          reset: "Reset demo",
+          fullscreen: "Fullscreen",
+          exitFullscreen: "Exit fullscreen"
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

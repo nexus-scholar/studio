@@ -2,9 +2,7 @@
 // Do not import these lists from studio.mjs: the tests must be able to notice
 // when the generator's manifest changes unexpectedly.
 //
-// 0.4.0 adds no generated files over 0.3.0. Doctor still accepts the frozen
-// 0.2 and 0.3 snapshots, so every supported version keeps its own list here.
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 export const GUIDED_VERSION = '0.3.0';
 export const LEGACY_VERSION = '0.2.0';
 
@@ -37,9 +35,13 @@ export const GUIDED_SNAPSHOT_FILES: readonly string[] = [
   ...GUIDED_FILES,
 ];
 
-// The current 0.4 manifest, and everything create writes including the
-// manifest itself.
-export const TEMPLATE_FILES: readonly string[] = [...GUIDED_SNAPSHOT_FILES];
+export const TEMPLATE_FILES: readonly string[] = [
+  ...GUIDED_SNAPSHOT_FILES,
+  'studio/player/README.md',
+  'studio/examples/interactive.html',
+  'studio/examples/animation.html',
+  'studio/examples/guided.html',
+];
 export const PROJECT_FILES: readonly string[] = [
   ...TEMPLATE_FILES,
   'studio/version.json',
@@ -48,6 +50,7 @@ export const PROJECT_FILES: readonly string[] = [
 // Every manifest version doctor must keep accepting, newest first.
 export const SNAPSHOTS: ReadonlyMap<string, readonly string[]> = new Map([
   [VERSION, TEMPLATE_FILES],
+  ['0.4.0', GUIDED_SNAPSHOT_FILES],
   [GUIDED_VERSION, GUIDED_SNAPSHOT_FILES],
   [LEGACY_VERSION, LEGACY_FILES],
 ]);
